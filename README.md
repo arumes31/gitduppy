@@ -1,39 +1,38 @@
+<p align="center">
+  <img src="./assets/readme/hero.svg" width="100%" alt="GitDuppy mirrors repositories from GitHub, GitLab or any Git URL to a server you control">
+</p>
+
+<p align="center">
+  <a href="https://github.com/arumes31/gitduppy/actions"><img src="https://github.com/arumes31/gitduppy/actions/workflows/build.yml/badge.svg" alt="CI/CD"></a>
+  <a href="https://go.dev"><img src="https://img.shields.io/badge/go-1.27-blue" alt="Go 1.27"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License"></a>
+</p>
+
 # GitDuppy
 
-<p align="center"><img src="static/images/logo.png" width="300" alt="GitDuppy Logo"></p>
+GitDuppy keeps a self-hosted copy of your Git repositories. Point it at GitHub, GitLab or any Git URL and it syncs on a schedule, so the code (and, for GitHub, the issues, pull requests, releases and wikis) is still on your own server if the upstream goes away. You browse the mirrors in a web UI, manage them over a REST API, and run it all with Docker Compose.
 
-[![Go Version](https://img.shields.io/badge/go-1.26.10-blue)](https://go.dev)
-[![CI/CD](https://github.com/arumes31/gitduppy/actions/workflows/build.yml/badge.svg)](https://github.com/arumes31/gitduppy/actions)
-[![Code Quality](https://img.shields.io/badge/golangci--lint-passing-brightgreen)](https://golangci-lint.run/)
-[![Security Scans](https://img.shields.io/badge/gosec-passing-brightgreen)](https://github.com/securego/gosec)
-[![Secret Scanning](https://img.shields.io/badge/gitleaks-passing-brightgreen)](https://gitleaks.io/)
-[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+## What it does
 
-A modern, secure Git repository mirroring and management platform designed for enterprise environments. GitDuppy provides automated repository synchronization, access control, audit logging, and webhook integrations while maintaining security and compliance standards.
+- **Scheduled mirroring** of any Git repository, with per-repository schedules, manual sync and cancellable jobs.
+- **GitHub metadata mirroring**: issues, pull requests, releases and wikis, not only the Git history.
+- **In-browser repository browser**: files, branches and tags, commit history and line-by-line diffs.
+- **Accounts and access**: local accounts, GitHub/GitLab/Google OAuth sign-in, API keys, and admin/user roles. Only a repository's creator or an admin can change it.
+- **Operations**: audit log, health monitoring, Prometheus metrics, signed inbound and outbound webhooks, and backup export/import.
+- **Security defaults**: repository credentials encrypted at rest with AES-256-GCM, origin-based CSRF protection, SSRF guards on webhooks and clone URLs, and rate limiting.
 
-## Features
+## Web interface
 
-- Automated Git repository mirroring with configurable schedules
-- Full GitHub Metadata Mirroring (Issues, PRs, Releases, and Wikis)
-- GitHub-like web repository browser — browse files, commits, diffs in-browser
-- Role-based access control (RBAC) with fine-grained permissions
-- Comprehensive audit logging for all operations
-- Webhook notifications for repository events
-- Built-in health monitoring and alerting
-- Docker-first deployment with Docker Compose
-- End-to-end encryption for sensitive data
-- OAuth2 authentication support
-- REST API for programmatic management
+After login, the UI is at `http://localhost:7659`.
 
-## Web Interface
-
-GitDuppy provides a clean, responsive web interface for managing repositories:
-
-- **Dashboard** (`/dashboard`): Live sync timeline, aggregate stats, and recent jobs across mirrored repositories.
-- **Repository List** (`/repos`): Searchable grid of all mirrored repositories with health status and quick actions.
-- **In-Browser Git Browser** (`/repos/:id`): Browse files and directories with branch/tag switcher and file syntax highlighting.
-- **Commit History & Diffs** (`/repos/:id/commits`, `/repos/:id/commit/:sha`): Paginated commit log with line-by-line diff viewing.
-- **Settings** (`/config`): Application configuration, OAuth integrations, maintenance mode, and quota controls.
+| Page | URL | What you see |
+| :--- | :--- | :--- |
+| Dashboard | `/dashboard` | Live sync timeline, totals and recent jobs |
+| Repositories | `/repos` | Searchable grid of mirrors with health status and quick actions |
+| Repository browser | `/repos/:id` | Files and folders with a branch/tag switcher and syntax highlighting |
+| Commit history | `/repos/:id/commits` | Paginated commit log |
+| Commit detail | `/repos/:id/commit/:sha` | One commit with its full diff |
+| Settings | `/config` | Configuration, OAuth integrations, maintenance mode and quotas |
 
 ## Quick Start
 
@@ -70,7 +69,14 @@ There is **no universal default password**, and the initial password is **never 
 > [!IMPORTANT]
 > Prefer supplying `GITMIRRORS_BOOTSTRAP_ADMIN_PASSWORD` over the one-time display. Log in with the initial password and change it immediately via the change-password flow. The password is stored only as a bcrypt hash, never in plaintext.
 
----
+### Build from source
+
+Build and run the server binary:
+
+```bash
+go build -o gitduppy ./cmd/server
+./gitduppy
+```
 
 ## Configuration
 
@@ -127,14 +133,14 @@ GitDuppy supports GitHub, GitLab, and Google OAuth2 for user authentication. The
 ### Configuration File
 Reference the provided `config.example.yaml` file for complete configuration options. Create a `config.yaml` file in the root directory or specify its path with the `CONFIG_FILE` environment variable.
 
-## Usage
+## Deployment
 
-Build and run the server binary:
+For production deployments, use the provided Docker Compose files:
 
-```bash
-go build -o gitduppy ./cmd/server
-./gitduppy
-```
+- **Development**: `docker-compose.yml`
+- **Production**: `docker-compose.prod.yml` with Caddy reverse proxy
+
+The Caddy configuration is located at [deployments/caddy/Caddyfile](deployments/caddy/Caddyfile).
 
 ## API Reference
 
@@ -153,15 +159,6 @@ GitDuppy exposes a RESTful API under `/api/v1/`:
 | `POST` | `/api/v1/webhooks/receive` | Signed webhook receiver for upstream Git provider push events |
 | `GET` | `/api/v1/health` | Service health status check |
 
-## Deployment
-
-For production deployments, use the provided Docker Compose files:
-
-- **Development**: `docker-compose.yml`
-- **Production**: `docker-compose.prod.yml` with Caddy reverse proxy
-
-The Caddy configuration is located at [deployments/caddy/Caddyfile](deployments/caddy/Caddyfile).
-
 ## Security
 
 GitDuppy implements defense-in-depth security:
@@ -171,20 +168,6 @@ GitDuppy implements defense-in-depth security:
 - **SSRF Prevention**: Webhook dispatch and clone URL resolution enforce strict private-network and link-local address blocking by default (`security.allow_private_network_targets: false`).
 - **Rate Limiting**: Multi-tiered rate limiters protect authentication, expensive search queries, and general API endpoints.
 - **Audit Logging**: Comprehensive structured audit logs capture every access and administrative mutation.
-
-## Web UI
-
-GitDuppy includes a full web interface accessible at `http://localhost:7659` after login.
-
-| Page | URL | Description |
-|------|-----|-------------|
-| Dashboard | `/dashboard` | Overview of all repositories and recent activity |
-| Repository List | `/repos` | Searchable card-grid of all mirrored repositories |
-| Repository Browser | `/repos/:id` | Browse files and folders with branch/tag switcher |
-| File Viewer | `/repos/:id` (click file) | View file content with syntax highlighting |
-| Commit History | `/repos/:id` → View Commit History | Paginated list of commits |
-| Commit Detail | `/repos/:id/commit/:sha` | Single commit with full line-by-line diff |
-| Settings | `/config` | Application configuration |
 
 ## Database migrations
 
@@ -209,11 +192,7 @@ relying on AutoMigrate.
 
 ## Contributing
 
-Contributions are welcome! Please follow these steps:
-1. Fork the repository
-2. Create a feature branch
-3. Write tests for your changes
-4. Submit a pull request
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow, and [SECURITY.md](SECURITY.md) to report a vulnerability privately.
 
 ## License
 
