@@ -30,7 +30,7 @@ After login, the UI is at `http://localhost:7659`.
 | Dashboard | `/dashboard` | Live sync timeline, totals and recent jobs |
 | Repositories | `/repos` | Searchable grid of mirrors with health status and quick actions |
 | Repository browser | `/repos/:id` | Files and folders with a branch/tag switcher and syntax highlighting |
-| Commit history | `/repos/:id/commits` | Paginated commit log |
+| Commit history | `/repos/:id` → View Commit History | Paginated commit log |
 | Commit detail | `/repos/:id/commit/:sha` | One commit with its full diff |
 | Settings | `/config` | Configuration, OAuth integrations, maintenance mode and quotas |
 
@@ -71,9 +71,11 @@ There is **no universal default password**, and the initial password is **never 
 
 ### Build from source
 
-Build and run the server binary:
+Build and run the server binary. It needs a PostgreSQL database (see `config.example.yaml`) and the master key, which Compose would otherwise take from `.env`:
 
 ```bash
+# Generate once and keep it: stored credentials cannot be decrypted with a different key
+export GITMIRRORS_SECURITY_MASTER_KEY=<64-char hex from openssl rand -hex 32>
 go build -o gitduppy ./cmd/server
 ./gitduppy
 ```
