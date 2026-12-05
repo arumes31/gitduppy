@@ -1,0 +1,3 @@
+# Third-party minified bundles (highlight.js, lucide): vendored, not first-party source
+*.min.js
+*.min.css
