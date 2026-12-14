@@ -45,6 +45,9 @@ func TestSyncTopicTagsAfterZeroUUIDRekey(t *testing.T) {
 	if err := db.Exec("INSERT INTO tags (id, name, color) VALUES (?, ?, '#000000')", uuid.Nil, legacy).Error; err != nil {
 		t.Fatal(err)
 	}
+	if err := db.Exec("INSERT INTO repository_tags (id, repository_id, tag_id, created_at) VALUES (?, ?, ?, '2020-01-01Z')", uuid.New(), repo.ID, uuid.Nil).Error; err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(func() {
 		db.Exec("DELETE FROM repository_tags WHERE repository_id = ?", repo.ID)
 		db.Exec("DELETE FROM tags WHERE name = ?", legacy)
@@ -59,6 +62,12 @@ func TestSyncTopicTagsAfterZeroUUIDRekey(t *testing.T) {
 	body, _, _ = strings.Cut(body, "-- +goose StatementEnd")
 	if err := db.Exec(body).Error; err != nil {
 		t.Fatalf("migration 0004: %v", err)
+	}
+	var moved int64
+	db.Raw(`SELECT count(*) FROM repository_tags rt JOIN tags t ON t.id = rt.tag_id
+		WHERE rt.repository_id = ? AND t.name = ? AND t.id <> ? AND rt.created_at = '2020-01-01Z'`, repo.ID, legacy, uuid.Nil).Scan(&moved)
+	if moved != 1 {
+		t.Fatalf("legacy link not moved to the re-keyed tag (got %d)", moved)
 	}
 
 	topics := []string{legacy, "new-" + uuid.NewString()[:8]}
