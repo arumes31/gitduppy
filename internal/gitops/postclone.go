@@ -169,9 +169,14 @@ func (w *CloneWorker) syncGitHubMetadata(ctx context.Context, logger *zap.Logger
 	// whoever controls the upstream repository. Topics are therefore only matched
 	// against existing tags; new tags are created from them only when the
 	// repository's owner is an admin (who could create those tags anyway).
-	canCreateTags := w.repoOwnerIsAdmin(repo)
+	if err := syncTopicTags(w.db, repo, topics, w.repoOwnerIsAdmin(repo)); err != nil {
+		logger.Error("Failed to sync repository tags, skipping to avoid wiping manual tags", zap.Error(err))
+	}
+}
 
-	if txErr := w.db.Transaction(func(tx *gorm.DB) error {
+// syncTopicTags merges topics into repo's tag set in one transaction.
+func syncTopicTags(db *gorm.DB, repo models.Repository, topics []string, canCreateTags bool) error {
+	return db.Transaction(func(tx *gorm.DB) error {
 		var currentTags []models.Tag
 		if err := tx.Model(&repo).Association("Tags").Find(&currentTags); err != nil {
 			return fmt.Errorf("load existing tags: %w", err)
@@ -220,9 +225,7 @@ func (w *CloneWorker) syncGitHubMetadata(ctx context.Context, logger *zap.Logger
 			merged = append(merged, t)
 		}
 		return tx.Model(&repo).Association("Tags").Replace(merged)
-	}); txErr != nil {
-		logger.Error("Failed to sync repository tags, skipping to avoid wiping manual tags", zap.Error(txErr))
-	}
+	})
 }
 
 // sanitizeTopics keeps the upstream topics that are valid tag names (the same
