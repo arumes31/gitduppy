@@ -2,7 +2,7 @@
 
 # Compile natively on the build host for the target platform (no QEMU emulation
 # of the Go toolchain in multi-arch builds).
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine3.24@sha256:0a5f7fe796599ff487605987432e7619ae45beeb2fba4c2ce0b907879932aebf AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868 AS builder
 ARG TARGETOS
 ARG TARGETARCH
 
@@ -32,7 +32,9 @@ FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5
 # created by a different UID, or when running under a read-only root filesystem
 # where a per-user ~/.gitconfig could not be written). It is written at build time
 # so no runtime write to /etc/gitconfig is needed.
-RUN apk --no-cache add ca-certificates su-exec git git-lfs wget \
+# apk upgrade pulls security fixes published after the pinned base digest was built.
+RUN apk --no-cache upgrade \
+    && apk --no-cache add ca-certificates su-exec git git-lfs wget \
     && git config --system --add safe.directory '*'
 
 WORKDIR /app
