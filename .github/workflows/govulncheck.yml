@@ -64,10 +64,24 @@ jobs:
           path: vulncheck-report.txt
           retention-days: 30
 
-      - name: Create issue on vulnerability found
+      # Reuse the open report issue instead of opening a new one on every failing
+      # run; its body is replaced with the latest report.
+      - name: Find open vulnerability issue
+        id: existing-issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_TITLE: Security vulnerability detected in dependencies
+        run: |
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --label security --limit 200 \
+            --json number,title --jq "[.[] | select(.title == env.ISSUE_TITLE) | .number] | max // empty")
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+
+      - name: Create or update issue on vulnerability found
         if: failure()
         uses: peter-evans/create-issue-from-file@fca9117c27cdc29c6c4db3b86c48e4115a786710 # v6.0.0
         with:
+          issue-number: ${{ steps.existing-issue.outputs.number }}
           title: Security vulnerability detected in dependencies
           content-filepath: vulncheck-report.txt
           labels: security,dependencies
