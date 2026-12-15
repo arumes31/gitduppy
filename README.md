@@ -60,18 +60,18 @@ You register a repository by URL in the web UI or the REST API. A worker pool cl
 
 ```bash
 git clone https://github.com/arumes31/gitduppy.git && cd gitduppy && cp config.example.yaml config.yaml
-printf 'ENCRYPTION_KEY=%s\nSESSION_SECRET=%s\nCSRF_KEY=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 16)" "$(openssl rand -hex 16)" > .env
+printf 'ENCRYPTION_KEY=%s\nSESSION_SECRET=%s\nCSRF_KEY=%s\nBOOTSTRAP_ADMIN_PASSWORD=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 16)" "$(openssl rand -hex 16)" "$(openssl rand -hex 12)" > .env
 docker compose -f docker-compose.ghcr.yml up -d
 ```
 
-Open <http://localhost:7659>. The first start creates the user `admin`; set `GITMIRRORS_BOOTSTRAP_ADMIN_PASSWORD` before the first start, or set `GITMIRRORS_BOOTSTRAP_SHOW_PASSWORD=true` once to print the generated password.
+Open <http://localhost:7659> and sign in as `admin` with the `BOOTSTRAP_ADMIN_PASSWORD` from `.env`. It only applies when the first start creates the admin user; change it after you sign in.
 
 ## Installation
 
 <details open>
 <summary><b>Docker (GHCR)</b></summary>
 
-Trimmed from [`docker-compose.ghcr.yml`](docker-compose.ghcr.yml), which also lists the SMTP and OAuth variables:
+Shortened from [`docker-compose.ghcr.yml`](docker-compose.ghcr.yml); the full file adds SMTP, OAuth, hardening options and a pinned Postgres digest. Secrets come from `.env`:
 
 ```yaml
 services:
@@ -79,13 +79,15 @@ services:
     image: ghcr.io/arumes31/gitduppy:latest   # pin a version tag in production
     ports:
       - "7659:8080"                           # host:container
-    env_file: .env                            # ENCRYPTION_KEY, SESSION_SECRET, CSRF_KEY
     environment:
       - GITMIRRORS_DATABASE_HOST=postgres
       - GITMIRRORS_DATABASE_NAME=gitduppy
       - GITMIRRORS_DATABASE_USER=gitduppy
       - GITMIRRORS_DATABASE_PASSWORD=${POSTGRES_PASSWORD:-gitduppy}
       - GITMIRRORS_SECURITY_MASTER_KEY=${ENCRYPTION_KEY:?ENCRYPTION_KEY is required}
+      - GITMIRRORS_SECURITY_SESSION_SECRET=${SESSION_SECRET:?SESSION_SECRET is required}
+      - GITMIRRORS_SECURITY_CSRF_KEY=${CSRF_KEY:?CSRF_KEY is required}
+      - GITMIRRORS_BOOTSTRAP_ADMIN_PASSWORD=${BOOTSTRAP_ADMIN_PASSWORD:-}  # first start only
     volumes:                                  # must match storage.* in config.yaml
       - ./data/gitduppy/repos:/app/storage/repos
       - ./data/gitduppy/keys:/app/storage/ssh
@@ -147,7 +149,7 @@ docker compose -f docker-compose.ghcr.yml pull && docker compose -f docker-compo
 
 - **`denied` on pull**: run `docker logout ghcr.io` and pull again; the image is public.
 - **Permission errors on volumes**: the app runs as UID/GID 1000. Run `sudo chown -R 1000:1000 ./data/gitduppy`.
-- **Container restarts or is unhealthy**: read `docker logs gitduppy` (or `docker compose logs gitduppy`). A missing or placeholder master key stops the server at startup.
+- **Container restarts or is unhealthy**: read `docker compose -f docker-compose.ghcr.yml logs gitduppy` (or `docker logs gitduppy` for the `docker run` form). A missing or placeholder master key stops the server at startup.
 
 </details>
 </details>
