@@ -849,7 +849,7 @@ func (w *CloneWorker) processJob(logger *zap.Logger, job *models.CloneJob) {
 
 		// A permanent failure repeats every day until fixed; notify only on the
 		// first consecutive one instead of once per attempt.
-		if permanent && repo.RetryCount > 0 {
+		if permanent && inPermanentBackoff(repo) {
 			return
 		}
 
@@ -929,6 +929,14 @@ func (w *CloneWorker) failJob(logger *zap.Logger, job *models.CloneJob, errMsg s
 // permanentFailureRetryDelay is the next_retry_at delay after a failure that
 // retrying cannot fix (see isPermanentCloneError).
 const permanentFailureRetryDelay = 24 * time.Hour
+
+// inPermanentBackoff reports whether repo (as loaded before this attempt) was
+// already in the daily permanent-failure backoff: handleFailure set next_retry_at
+// ~24h after the write that also stamped updated_at.
+func inPermanentBackoff(repo models.Repository) bool {
+	return repo.RetryCount > 0 && repo.NextRetryAt != nil &&
+		repo.NextRetryAt.Sub(repo.UpdatedAt) >= permanentFailureRetryDelay-time.Hour
+}
 
 // isPermanentCloneError reports whether err means the remote repository is gone
 // or the credentials were rejected, so in-process retries are pointless.

@@ -645,8 +645,19 @@ func (h *WebhookHandler) triggerCloneJobs(c *gin.Context, webhook *models.Webhoo
 	// resolve the repository by canonical identity instead of an exact column
 	// match to avoid spurious "repository not found" failures.
 	if webhook.URLPattern != "" {
+		// Only repositories the webhook owner may modify: a non-admin's pattern
+		// must not trigger clones of other users' repositories.
+		db := h.webhookService.DB().WithContext(c)
+		var owner models.User
+		if err := db.First(&owner, "id = ?", webhook.UserID).Error; err != nil {
+			return err
+		}
+		query := db
+		if !owner.IsAdmin() {
+			query = query.Where("created_by = ?", owner.ID)
+		}
 		var repos []models.Repository
-		if err := h.webhookService.DB().WithContext(c).Find(&repos).Error; err != nil {
+		if err := query.Find(&repos).Error; err != nil {
 			return err
 		}
 		target := normalizeRepoURL(repoURL)

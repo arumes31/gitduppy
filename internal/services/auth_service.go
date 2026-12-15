@@ -144,8 +144,12 @@ func (s *AuthService) Login(ctx context.Context, req *LoginRequest) (*LoginRespo
 		return nil, errors.New("invalid username or password")
 	}
 
-	// Verify password
-	if user.PasswordHash == nil || !s.passwordService.Verify(*user.PasswordHash, req.Password) {
+	// Verify password; a nil hash (OAuth-only account) still pays the bcrypt cost.
+	hash := dummyPasswordHash()
+	if user.PasswordHash != nil {
+		hash = *user.PasswordHash
+	}
+	if !s.passwordService.Verify(hash, req.Password) || user.PasswordHash == nil {
 		// Count the failure atomically: a read-modify-write (read count, ++, write)
 		// lets two concurrent failures both persist the same value and undercount
 		// toward the lockout threshold, so increment in SQL and read the new count

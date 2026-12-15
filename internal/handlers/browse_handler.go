@@ -116,7 +116,10 @@ func resolveRef(gitRepo *gogit.Repository, ref string) (*plumbing.Hash, error) {
 	// Try as commit SHA
 	h := plumbing.NewHash(ref)
 	if !h.IsZero() {
-		return &h, nil
+		// Only a hash that names a real commit; otherwise callers stream empty output.
+		if _, err := gitRepo.CommitObject(h); err == nil {
+			return &h, nil
+		}
 	}
 	return nil, fmt.Errorf("ref %q not found", ref)
 }

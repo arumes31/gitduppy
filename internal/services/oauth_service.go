@@ -465,12 +465,27 @@ func (s *OAuthService) CreateOrUpdateUserFromOAuth(_ context.Context, provider O
 		if userByEmail.OAuthProvider != nil && *userByEmail.OAuthProvider != "" {
 			return nil, ErrOAuthAccountConflict
 		}
-		// Link OAuth to existing user (column-scoped update; see above).
-		if err := s.db.Model(&models.User{}).Where("id = ?", userByEmail.ID).Updates(map[string]any{
-			"oauth_provider": string(provider),
-			"oauth_subject":  subject,
-		}).Error; err != nil {
-			return nil, err
+		// Link OAuth to existing user (column-scoped update; see above). The
+		// unlinked condition is in the UPDATE so two concurrent logins cannot both link.
+		res := s.db.Model(&models.User{}).
+			Where("id = ? AND (oauth_provider IS NULL OR oauth_provider = '')", userByEmail.ID).
+			Updates(map[string]any{
+				"oauth_provider": string(provider),
+				"oauth_subject":  subject,
+			})
+		if res.Error != nil {
+			return nil, res.Error
+		}
+		if res.RowsAffected == 0 {
+			// Lost the race: fine only if the winner linked this same identity.
+			if err := s.db.First(&userByEmail, "id = ?", userByEmail.ID).Error; err != nil {
+				return nil, err
+			}
+			if userByEmail.OAuthProvider != nil && *userByEmail.OAuthProvider == string(provider) &&
+				userByEmail.OAuthSubject != nil && *userByEmail.OAuthSubject == subject {
+				return &userByEmail, nil
+			}
+			return nil, ErrOAuthAccountConflict
 		}
 		userByEmail.OAuthProvider = stringPtr(string(provider))
 		userByEmail.OAuthSubject = stringPtr(subject)
