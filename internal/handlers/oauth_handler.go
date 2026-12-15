@@ -248,6 +248,10 @@ func (h *OAuthHandler) Callback(c *gin.Context) {
 		response.Forbidden(c, "Sign-up with this account is not allowed")
 		return
 	}
+	if errors.Is(err, services.ErrOAuthAccountConflict) {
+		response.Conflict(c, "An account with this email is linked to another sign-in method")
+		return
+	}
 	if err != nil {
 		logServerError(c, err)
 		response.InternalError(c, "Failed to create or update user")

@@ -6,23 +6,6 @@ import (
 	"testing"
 )
 
-func TestValidateEmail(t *testing.T) {
-	cases := map[string]bool{
-		"a@b.com":           true,
-		"alice@example.org": true,
-		"not-an-email":      false,
-		"":                  false,
-		"@no-local.com":     false,
-		"space in@mail.com": false,
-		"tag <t@ag.com>":    true, // mail.ParseAddress accepts display-name form
-	}
-	for in, want := range cases {
-		if got := ValidateEmail(in); got != want {
-			t.Errorf("ValidateEmail(%q)=%v want %v", in, got, want)
-		}
-	}
-}
-
 func TestValidateGitURL(t *testing.T) {
 	cases := map[string]bool{
 		// Allowed transports: http, https, git, ssh (plus scp-like git@ SSH).
@@ -45,46 +28,6 @@ func TestValidateGitURL(t *testing.T) {
 		if got := ValidateGitURL(in); got != want {
 			t.Errorf("ValidateGitURL(%q)=%v want %v", in, got, want)
 		}
-	}
-}
-
-func TestValidateBranchName(t *testing.T) {
-	cases := map[string]bool{
-		"main":       true,
-		"feature-1":  true,
-		"release_2":  true,
-		"":           false,
-		"has space":  false,
-		"bad/slash":  false,
-		"semi;colon": false,
-	}
-	for in, want := range cases {
-		if got := ValidateBranchName(in); got != want {
-			t.Errorf("ValidateBranchName(%q)=%v want %v", in, got, want)
-		}
-	}
-}
-
-func TestValidateUsername(t *testing.T) {
-	cases := map[string]bool{
-		"bob":       true,
-		"ab":        false, // too short
-		"a_b-c123":  true,
-		"has space": false,
-		"":          false,
-	}
-	for in, want := range cases {
-		if got := ValidateUsername(in); got != want {
-			t.Errorf("ValidateUsername(%q)=%v want %v", in, got, want)
-		}
-	}
-	// too long
-	long := ""
-	for i := 0; i < 65; i++ {
-		long += "a"
-	}
-	if ValidateUsername(long) {
-		t.Error("expected too-long username to be invalid")
 	}
 }
 
@@ -114,18 +57,6 @@ func TestValidateColor(t *testing.T) {
 		if got := ValidateColor(in); got != want {
 			t.Errorf("ValidateColor(%q)=%v want %v", in, got, want)
 		}
-	}
-}
-
-func TestSanitizeAndRequired(t *testing.T) {
-	if SanitizeString("  hi  ") != "hi" {
-		t.Error("SanitizeString should trim")
-	}
-	if !ValidateRequired(" x ") {
-		t.Error("non-empty should be required-valid")
-	}
-	if ValidateRequired("   ") {
-		t.Error("whitespace-only should be invalid")
 	}
 }
 

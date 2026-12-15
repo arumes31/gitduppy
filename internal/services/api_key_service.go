@@ -143,39 +143,6 @@ func (s *APIKeyService) RevokeAPIKey(ctx context.Context, id uuid.UUID) error {
 	return nil
 }
 
-// ValidateAPIKey validates an API key and returns the associated user.
-func (s *APIKeyService) ValidateAPIKey(key string) (*models.User, error) {
-	// Hash the provided key with the shared helper (matches the stored key_hash).
-	keyHash := crypto.HashToken(key)
-
-	// Find the API key in database
-	var apiKey models.APIKey
-	if err := s.db.Where("key_hash = ? AND is_active = true", keyHash).First(&apiKey).Error; err != nil {
-		return nil, errors.New("invalid API key")
-	}
-
-	// Check if expired
-	if apiKey.ExpiresAt != nil && time.Now().After(*apiKey.ExpiresAt) {
-		return nil, errors.New("API key expired")
-	}
-
-	// Update last used
-	s.db.Model(&apiKey).Update("last_used_at", time.Now().UTC())
-
-	// Get the user
-	var user models.User
-	if err := s.db.First(&user, apiKey.UserID).Error; err != nil {
-		return nil, err
-	}
-
-	// Check if user is active
-	if !user.IsActive {
-		return nil, errors.New("user account is disabled")
-	}
-
-	return &user, nil
-}
-
 // DeleteAPIKey permanently deletes an API key.
 func (s *APIKeyService) DeleteAPIKey(ctx context.Context, id uuid.UUID) error {
 	// Load the row first so we have its key_hash for a precise cache eviction (the

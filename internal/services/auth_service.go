@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/gitduppy/gitduppy/internal/database"
@@ -93,6 +94,14 @@ type LoginResponse struct {
 	ExpiresAt    time.Time    `json:"expires_at"`
 }
 
+// dummyPasswordHash is verified against when the account does not exist or is
+// disabled, so those paths cost the same bcrypt time as a real wrong password
+// and response timing does not reveal which usernames exist.
+var dummyPasswordHash = sync.OnceValue(func() string {
+	h, _ := crypto.NewPasswordService().Hash("gitduppy-dummy-password")
+	return h
+})
+
 // Login authenticates a user and creates a session.
 func (s *AuthService) Login(ctx context.Context, req *LoginRequest) (*LoginResponse, error) {
 	// Find the user with a deterministic lookup: an exact username match takes
@@ -107,14 +116,17 @@ func (s *AuthService) Login(ctx context.Context, req *LoginRequest) (*LoginRespo
 	}
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
+			s.passwordService.Verify(dummyPasswordHash(), req.Password)
 			return nil, errors.New("invalid username or password")
 		}
 		return nil, err
 	}
 
-	// Check if user is active
+	// A disabled account gets the generic failure (same bcrypt cost) so the
+	// response does not reveal that the account exists.
 	if !user.IsActive {
-		return nil, errors.New("account is disabled")
+		s.passwordService.Verify(dummyPasswordHash(), req.Password)
+		return nil, errors.New("invalid username or password")
 	}
 
 	// Reject a locked (account, client IP) pair BEFORE running bcrypt, so a
@@ -132,8 +144,12 @@ func (s *AuthService) Login(ctx context.Context, req *LoginRequest) (*LoginRespo
 		return nil, errors.New("invalid username or password")
 	}
 
-	// Verify password
-	if user.PasswordHash == nil || !s.passwordService.Verify(*user.PasswordHash, req.Password) {
+	// Verify password; a nil hash (OAuth-only account) still pays the bcrypt cost.
+	hash := dummyPasswordHash()
+	if user.PasswordHash != nil {
+		hash = *user.PasswordHash
+	}
+	if !s.passwordService.Verify(hash, req.Password) || user.PasswordHash == nil {
 		// Count the failure atomically: a read-modify-write (read count, ++, write)
 		// lets two concurrent failures both persist the same value and undercount
 		// toward the lockout threshold, so increment in SQL and read the new count

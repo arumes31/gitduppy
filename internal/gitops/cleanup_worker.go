@@ -341,7 +341,9 @@ func (w *CleanupWorker) cleanupPools() {
 		}
 		if _, statErr := os.Stat(filepath.Join(path, "HEAD")); statErr == nil {
 			gitCtx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-			out, gcErr := RunGitCommand(gitCtx, path, "gc", "--auto")
+			// Never prune: paperbin refs live in the child repos, so pool objects
+			// look unreachable from the pool itself but are still needed.
+			out, gcErr := RunGitCommand(gitCtx, path, "-c", "gc.pruneExpire=never", "gc", "--auto")
 			cancel()
 			if gcErr != nil {
 				w.logger.Error("failed to run git gc --auto on pool", zap.String("path", path), zap.String("output", out), zap.Error(gcErr))

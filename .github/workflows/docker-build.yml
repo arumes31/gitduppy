@@ -82,8 +82,8 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
           build-args: |
-            BUILD_DATE=${{ github.event.head_commit.timestamp || github.event.release.created_at }}
-            VERSION=${{ github.sha }}
+            BUILD_TIME=${{ github.event.head_commit.timestamp || github.event.release.created_at }}
+            VERSION=${{ github.event.release.tag_name || github.sha }}
             VCS_REF=${{ github.sha }}
           provenance: mode=max
           sbom: true

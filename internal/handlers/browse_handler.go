@@ -116,7 +116,10 @@ func resolveRef(gitRepo *gogit.Repository, ref string) (*plumbing.Hash, error) {
 	// Try as commit SHA
 	h := plumbing.NewHash(ref)
 	if !h.IsZero() {
-		return &h, nil
+		// Only a hash that names a real commit; otherwise callers stream empty output.
+		if _, err := gitRepo.CommitObject(h); err == nil {
+			return &h, nil
+		}
 	}
 	return nil, fmt.Errorf("ref %q not found", ref)
 }
@@ -810,6 +813,18 @@ func (h *BrowseHandler) DownloadRepo(c *gin.Context) {
 		response.BadRequest(c, "INVALID_REF", "Invalid ref")
 		return
 	}
+	// Resolve before any header is written, so an unknown ref is a clean 400
+	// instead of a 200 with an empty/corrupt zip.
+	gitRepo, err := gogit.PlainOpen(repo.StoragePath)
+	if err != nil {
+		response.NotFound(c, "Repository not cloned yet or path invalid")
+		return
+	}
+	hash, err := resolveRef(gitRepo, ref)
+	if err != nil {
+		response.BadRequest(c, "INVALID_REF", "Unknown ref")
+		return
+	}
 
 	// Clean/sanitize the repo name for filename
 	safeName := strings.Map(func(r rune) rune {
@@ -821,7 +836,7 @@ func (h *BrowseHandler) DownloadRepo(c *gin.Context) {
 
 	// Sanitize the ref the same way for the filename so it cannot inject quotes
 	// or control characters into the Content-Disposition header. The original
-	// (option-injection-checked) ref is still passed to git archive below.
+	// resolved commit hash is what is passed to git archive below.
 	safeRef := strings.Map(func(r rune) rune {
 		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == '.' {
 			return r
@@ -836,8 +851,8 @@ func (h *BrowseHandler) DownloadRepo(c *gin.Context) {
 	c.Header("Transfer-Encoding", "chunked")
 
 	// Execute git archive and pipe directly to response
-	// #nosec G204 - ref is checked for option injection, and command is run without shell
-	cmd := exec.CommandContext(c.Request.Context(), gitops.GetGitExecutable(), "archive", "--format=zip", "--prefix="+safeName+"/", ref)
+	// #nosec G204 - the resolved hex hash is passed, and command is run without shell
+	cmd := exec.CommandContext(c.Request.Context(), gitops.GetGitExecutable(), "archive", "--format=zip", "--prefix="+safeName+"/", hash.String())
 	cmd.Dir = repo.StoragePath
 	cmd.Stdout = c.Writer
 	cmd.Stderr = os.Stderr

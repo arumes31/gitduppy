@@ -173,11 +173,3 @@ func marshalExport(repos []models.Repository, tags []models.Tag, webhooks []mode
 func (s *BackupService) ImportData(_ context.Context, _ []byte, _ ExportFormat) error {
 	return fmt.Errorf("%w: configuration import is not implemented", ErrNotImplemented)
 }
-
-// DatabaseBackup creates a database backup file. A real implementation would
-// shell out to pg_dump (or similar) for PostgreSQL; that is not yet done, so it
-// returns ErrNotImplemented rather than creating an empty placeholder file that
-// would misrepresent a backup as having succeeded.
-func (s *BackupService) DatabaseBackup(_ context.Context) (string, error) {
-	return "", fmt.Errorf("%w: database backup is not implemented", ErrNotImplemented)
-}

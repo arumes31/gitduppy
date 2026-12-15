@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -75,6 +76,31 @@ func TestOAuthSignupWithoutAutoActivatePersistsInactive(t *testing.T) {
 	}
 	if stored.IsActive {
 		t.Fatal("persisted user must be inactive when auto_activate=false")
+	}
+}
+
+// TestOAuthEmailMatchDoesNotTakeOverLinkedAccount: an OAuth login whose email
+// matches a user already linked to another OAuth identity must not re-link it.
+func TestOAuthEmailMatchDoesNotTakeOverLinkedAccount(t *testing.T) {
+	testDBAvailable(t)
+	svc := NewOAuthService(NewConfigService(&config.Config{}, database.GetDB(), nil))
+	suffix := uuid.NewString()[:8]
+	email := "link-" + suffix + "@test.local"
+	victim, err := svc.CreateOrUpdateUserFromOAuth(context.Background(), GitHubProvider, "gh-"+suffix, email, "link-"+suffix)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	t.Cleanup(func() { database.GetDB().Unscoped().Delete(&models.User{}, "id = ?", victim.ID) })
+
+	if _, err := svc.CreateOrUpdateUserFromOAuth(context.Background(), GitLabProvider, "gl-"+suffix, email, "x-"+suffix); !errors.Is(err, ErrOAuthAccountConflict) {
+		t.Fatalf("want ErrOAuthAccountConflict, got %v", err)
+	}
+	var stored models.User
+	if err := database.GetDB().First(&stored, "id = ?", victim.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if stored.OAuthSubject == nil || *stored.OAuthSubject != "gh-"+suffix {
+		t.Fatalf("linked identity was overwritten: %v", stored.OAuthSubject)
 	}
 }
 

@@ -19,6 +19,7 @@ import (
 	"github.com/gitduppy/gitduppy/pkg/crypto"
 	"github.com/gitduppy/gitduppy/pkg/netguard"
 	"github.com/gitduppy/gitduppy/pkg/validator"
+	"github.com/go-git/go-git/v5/plumbing/transport"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
@@ -843,7 +844,14 @@ func (w *CloneWorker) processJob(logger *zap.Logger, job *models.CloneJob) {
 
 	if err != nil {
 		w.failJob(logger, job, fmt.Sprintf("git operation failed: %v", err))
+		permanent := isPermanentCloneError(err)
 		w.handleFailure(logger, repo, job, err)
+
+		// A permanent failure repeats every day until fixed; notify only on the
+		// first consecutive one instead of once per attempt.
+		if permanent && inPermanentBackoff(repo) {
+			return
+		}
 
 		// Send webhook event for clone failure
 		if w.webhookSender != nil {
@@ -918,6 +926,26 @@ func (w *CloneWorker) failJob(logger *zap.Logger, job *models.CloneJob, errMsg s
 	})
 }
 
+// permanentFailureRetryDelay is the next_retry_at delay after a failure that
+// retrying cannot fix (see isPermanentCloneError).
+const permanentFailureRetryDelay = 24 * time.Hour
+
+// inPermanentBackoff reports whether repo (as loaded before this attempt) was
+// already in the daily permanent-failure backoff: handleFailure set next_retry_at
+// ~24h after the write that also stamped updated_at.
+func inPermanentBackoff(repo models.Repository) bool {
+	return repo.RetryCount > 0 && repo.NextRetryAt != nil &&
+		repo.NextRetryAt.Sub(repo.UpdatedAt) >= permanentFailureRetryDelay-time.Hour
+}
+
+// isPermanentCloneError reports whether err means the remote repository is gone
+// or the credentials were rejected, so in-process retries are pointless.
+func isPermanentCloneError(err error) bool {
+	return errors.Is(err, transport.ErrRepositoryNotFound) ||
+		errors.Is(err, transport.ErrAuthenticationRequired) ||
+		errors.Is(err, transport.ErrAuthorizationFailed)
+}
+
 // retryBackoffCap bounds the exponential retry backoff so a repository that has
 // failed many times is still retried roughly hourly rather than being pushed out
 // indefinitely.
@@ -950,7 +978,7 @@ func (w *CloneWorker) retryBackoff(retryCount int) time.Duration {
 // does not re-queue a hard-failing repository on every tick. Within the in-process
 // attempt budget it also schedules a fast retry job; once the budget is spent it
 // leaves further retries to the scheduler, which honors next_retry_at.
-func (w *CloneWorker) handleFailure(logger *zap.Logger, repo models.Repository, _ *models.CloneJob, _ error) {
+func (w *CloneWorker) handleFailure(logger *zap.Logger, repo models.Repository, _ *models.CloneJob, cloneErr error) {
 	var repoData models.Repository
 	if err := w.db.First(&repoData, repo.ID).Error; err != nil {
 		w.logger.Error("failed to load repository for retry backoff", zap.String("repo_id", repo.ID.String()), zap.Error(err))
@@ -958,6 +986,12 @@ func (w *CloneWorker) handleFailure(logger *zap.Logger, repo models.Repository, 
 	}
 
 	backoff := w.retryBackoff(repoData.RetryCount)
+	permanent := isPermanentCloneError(cloneErr)
+	if permanent {
+		// Retrying a missing repo or rejected credentials sooner cannot help; check
+		// daily so it recovers on its own once the repo or credentials are fixed.
+		backoff = permanentFailureRetryDelay
+	}
 	nextRetryAt := time.Now().UTC().Add(backoff)
 
 	// Persist the incremented retry count and the next-eligible time together so
@@ -975,7 +1009,7 @@ func (w *CloneWorker) handleFailure(logger *zap.Logger, repo models.Repository, 
 		zap.Time("next_retry_at", nextRetryAt),
 	)
 
-	if repoData.RetryCount >= w.config.RetryMaxAttempts {
+	if permanent || repoData.RetryCount >= w.config.RetryMaxAttempts {
 		// In-process attempt budget spent; the scheduler will re-attempt after
 		// next_retry_at, keeping a permanently-failing repo on the capped interval
 		// instead of hammering the origin every tick.

@@ -1,7 +1,6 @@
 package validator
 
 import (
-	"net/mail"
 	"net/url"
 	"path/filepath"
 	"regexp"
@@ -44,12 +43,6 @@ func ValidateStruct(s any) error {
 		validate = validator.New()
 	}
 	return validate.Struct(s)
-}
-
-// ValidateEmail checks if a string is a valid email address.
-func ValidateEmail(email string) bool {
-	_, err := mail.ParseAddress(email)
-	return err == nil
 }
 
 // ValidateGitURL checks if a string is a valid git URL.
@@ -119,14 +112,6 @@ func ValidateGitURL(rawURL string) bool {
 	return strings.HasSuffix(parsed.Path, ".git")
 }
 
-// ValidateBranchName checks if a branch name is valid.
-func ValidateBranchName(name string) bool {
-	if name == "" {
-		return false
-	}
-	return branchNameRegex.MatchString(name)
-}
-
 // ValidateGitRefName reports whether name is a safe branch name to hand to git
 // as a positional argument. It follows `git check-ref-format --branch` (no "..",
 // "@{" or "//", no ASCII control characters or any of space ~ ^ : ? * [ \, no
@@ -183,14 +168,6 @@ func containsControlChar(s string) bool {
 	return false
 }
 
-// ValidateUsername checks if a username is valid.
-func ValidateUsername(username string) bool {
-	if len(username) < 3 || len(username) > 64 {
-		return false
-	}
-	return branchNameRegex.MatchString(username)
-}
-
 // ValidateTagName checks if a tag name is valid.
 func ValidateTagName(name string) bool {
 	if len(name) < 1 || len(name) > 50 {
@@ -208,16 +185,6 @@ func ValidateColor(color string) bool {
 		return false
 	}
 	return hexColorRegex.MatchString(color)
-}
-
-// SanitizeString trims whitespace and removes potentially dangerous characters.
-func SanitizeString(s string) string {
-	return strings.TrimSpace(s)
-}
-
-// ValidateRequired checks if a string is not empty.
-func ValidateRequired(s string) bool {
-	return strings.TrimSpace(s) != ""
 }
 
 // ValidateURL checks if a string is a valid URL.

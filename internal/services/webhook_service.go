@@ -309,6 +309,11 @@ type CreateWebhookRequest struct {
 	IsActive       bool     `json:"is_active"`
 	RetryCount     int      `json:"retry_count"`
 	TimeoutSeconds int      `json:"timeout_seconds"`
+	// Provider, RepositoryID and URLPattern scope which inbound deliveries this
+	// webhook accepts (see the receive endpoint).
+	Provider     string     `json:"provider" validate:"omitempty,oneof=github gitlab bitbucket generic"`
+	RepositoryID *uuid.UUID `json:"repository_id,omitempty"`
+	URLPattern   string     `json:"url_pattern,omitempty" validate:"max=2048"`
 }
 
 // CreateWebhook creates a new webhook.
@@ -326,10 +331,16 @@ func (s *WebhookService) CreateWebhook(_ context.Context, userID uuid.UUID, req 
 		IsActive:       req.IsActive,
 		RetryCount:     req.RetryCount,
 		TimeoutSeconds: req.TimeoutSeconds,
+		Provider:       req.Provider,
+		RepositoryID:   req.RepositoryID,
+		URLPattern:     req.URLPattern,
 		CreatedAt:      time.Now().UTC(),
 		UpdatedAt:      time.Now().UTC(),
 	}
 
+	if webhook.Provider == "" {
+		webhook.Provider = "generic"
+	}
 	if webhook.RetryCount <= 0 {
 		webhook.RetryCount = webhookDefaultRetryCount
 	}
@@ -346,13 +357,16 @@ func (s *WebhookService) CreateWebhook(_ context.Context, userID uuid.UUID, req 
 
 // UpdateWebhookRequest represents an update webhook request.
 type UpdateWebhookRequest struct {
-	Name           *string  `json:"name,omitempty"`
-	URL            *string  `json:"url,omitempty"`
-	Secret         *string  `json:"secret,omitempty"`
-	Events         []string `json:"events,omitempty"`
-	IsActive       *bool    `json:"is_active,omitempty"`
-	RetryCount     *int     `json:"retry_count,omitempty"`
-	TimeoutSeconds *int     `json:"timeout_seconds,omitempty"`
+	Name           *string    `json:"name,omitempty"`
+	URL            *string    `json:"url,omitempty"`
+	Secret         *string    `json:"secret,omitempty"`
+	Events         []string   `json:"events,omitempty"`
+	IsActive       *bool      `json:"is_active,omitempty"`
+	RetryCount     *int       `json:"retry_count,omitempty"`
+	TimeoutSeconds *int       `json:"timeout_seconds,omitempty"`
+	Provider       *string    `json:"provider,omitempty" validate:"omitempty,oneof=github gitlab bitbucket generic"`
+	RepositoryID   *uuid.UUID `json:"repository_id,omitempty"`
+	URLPattern     *string    `json:"url_pattern,omitempty" validate:"omitempty,max=2048"`
 }
 
 // UpdateWebhook updates a webhook.
@@ -385,6 +399,15 @@ func (s *WebhookService) UpdateWebhook(ctx context.Context, id uuid.UUID, req *U
 	}
 	if req.TimeoutSeconds != nil {
 		webhook.TimeoutSeconds = *req.TimeoutSeconds
+	}
+	if req.Provider != nil {
+		webhook.Provider = *req.Provider
+	}
+	if req.RepositoryID != nil {
+		webhook.RepositoryID = req.RepositoryID
+	}
+	if req.URLPattern != nil {
+		webhook.URLPattern = *req.URLPattern
 	}
 
 	webhook.UpdatedAt = time.Now().UTC()
@@ -739,12 +762,4 @@ func (s *WebhookService) DB() *gorm.DB {
 // CloneService returns the clone service instance.
 func (s *WebhookService) CloneService() *CloneService {
 	return s.cloneService
-}
-
-// FindRepositoriesByURLPattern finds repositories matching a URL pattern.
-func (s *WebhookService) FindRepositoriesByURLPattern(_ context.Context, pattern string) ([]models.Repository, error) {
-	var repos []models.Repository
-	// Simple implementation - match URL containing the pattern
-	err := s.db.Where("url LIKE ?", "%"+pattern+"%").Find(&repos).Error
-	return repos, err
 }
