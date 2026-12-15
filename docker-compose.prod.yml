@@ -90,7 +90,10 @@ services:
     volumes:
       - ./data/postgres:/var/lib/postgresql/data
     healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U gitduppy -d gitduppy" ]
+      test: [ "CMD-SHELL", "pg_isready -h 127.0.0.1 -U gitduppy -d gitduppy" ]
+      # Probe TCP: init and pg_upgrade temp servers are socket-only, so this waits for the real server.
+      # start_period covers a one-time major upgrade of a large data dir.
+      start_period: 15m
       interval: 10s
       timeout: 5s
       retries: 5
