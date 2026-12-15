@@ -84,15 +84,21 @@ services:
       - gitduppy-network
 
   postgres:
-    image: postgres:16-alpine@sha256:deb28ee471183cb0c303113dac9b2433c51eeeeb678def7af9a9ec5820367815
+    # Postgres 18; on start pgautoupgrade runs pg_upgrade in place on an older data dir.
+    image: pgautoupgrade/pgautoupgrade:18-alpine@sha256:f085a7dcb0a6cb3d2531f5fd6496e1d91534d26c96402a0530db9d6df66708af
     environment:
       - POSTGRES_DB=gitduppy
       - POSTGRES_USER=gitduppy
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-gitduppy}
+      # Keep the pre-18 data path so the existing volume is found and upgraded.
+      - PGDATA=/var/lib/postgresql/data
     volumes:
       - ./data/postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U gitduppy -d gitduppy"]
+      test: ["CMD-SHELL", "test ! -f \"$$PGDATA/upgrade_in_progress.lock\" && pg_isready -h 127.0.0.1 -U gitduppy -d gitduppy"]
+      # Probe TCP: init and pg_upgrade temp servers are socket-only, so this waits for the real server.
+      # start_period covers a one-time major upgrade of a large data dir.
+      start_period: 15m
       interval: 10s
       timeout: 10s
       retries: 30
