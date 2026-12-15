@@ -211,8 +211,9 @@ type GitHubEmail struct {
 
 // GitLabUser represents a GitLab user API response.
 type GitLabUser struct {
-	Email string `json:"email"`
-	ID    int64  `json:"id"`
+	Email       string  `json:"email"`
+	ID          int64   `json:"id"`
+	ConfirmedAt *string `json:"confirmed_at"`
 }
 
 // GetUserIdentityFromProvider extracts the email and a stable provider-specific
@@ -345,6 +346,11 @@ func (s *OAuthService) getGitLabEmail(ctx context.Context, httpClient *http.Clie
 	if user.Email == "" {
 		return "", "", errors.New("no email found in gitlab response")
 	}
+	// An unconfirmed GitLab email is not proof of ownership; never trust it for
+	// account creation or linking.
+	if user.ConfirmedAt == nil || *user.ConfirmedAt == "" {
+		return "", "", errors.New("gitlab email is not confirmed")
+	}
 	if user.ID == 0 {
 		return "", "", errors.New("gitlab user has no stable identifier")
 	}
@@ -454,6 +460,11 @@ func (s *OAuthService) CreateOrUpdateUserFromOAuth(_ context.Context, provider O
 	// Try to find existing user by email
 	var userByEmail models.User
 	if err := s.db.Where("email = ?", email).First(&userByEmail).Error; err == nil {
+		// Never re-point an account already bound to an OAuth identity: the email
+		// match alone would hand that account to whoever controls this one.
+		if userByEmail.OAuthProvider != nil && *userByEmail.OAuthProvider != "" {
+			return nil, ErrOAuthAccountConflict
+		}
 		// Link OAuth to existing user (column-scoped update; see above).
 		if err := s.db.Model(&models.User{}).Where("id = ?", userByEmail.ID).Updates(map[string]any{
 			"oauth_provider": string(provider),
@@ -495,6 +506,11 @@ func (s *OAuthService) CreateOrUpdateUserFromOAuth(_ context.Context, provider O
 // account is not eligible for automatic sign-up (its email domain is not in
 // oauth.allowed_email_domains).
 var ErrOAuthSignupNotAllowed = errors.New("sign-up with this account is not allowed")
+
+// ErrOAuthAccountConflict is returned when the OAuth email matches a user that is
+// already linked to an OAuth identity (a different one: an exact match is found
+// by provider+subject first).
+var ErrOAuthAccountConflict = errors.New("an account with this email is linked to another sign-in method")
 
 // signupAllowed reports whether a new account may be created for email under the
 // configured oauth.allowed_email_domains allowlist (empty allows any domain).

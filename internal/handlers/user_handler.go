@@ -115,6 +115,11 @@ func (h *UserHandler) UpdateUser(c *gin.Context) {
 		return
 	}
 
+	if valErr := validator.ValidateStruct(&req); valErr != nil {
+		response.BadRequest(c, "VALIDATION_ERROR", valErr.Error())
+		return
+	}
+
 	user, err := h.userService.UpdateUser(c, id, &req)
 	if err != nil {
 		respondServiceError(c, err)

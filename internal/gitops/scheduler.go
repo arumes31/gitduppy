@@ -66,6 +66,13 @@ func (w *CloneWorker) reapOrphanedJobs() {
 	}
 	w.logger.Info("requeuing pending clone jobs", zap.Int("count", len(jobs)))
 	for i := range jobs {
+		// Honor a repository's retry backoff instead of dispatching immediately.
+		var repo models.Repository
+		if err := w.db.Select("next_retry_at").First(&repo, jobs[i].RepositoryID).Error; err == nil &&
+			repo.NextRetryAt != nil && time.Now().Before(*repo.NextRetryAt) {
+			w.enqueueAfter(&jobs[i], time.Until(*repo.NextRetryAt))
+			continue
+		}
 		w.Enqueue(&jobs[i])
 	}
 }
@@ -136,7 +143,7 @@ func (s *Scheduler) scheduleCloneJobs() {
 	}
 
 	var repos []models.Repository
-	if err := s.db.Where("is_active = ? AND status != 'cloning'", true).Find(&repos).Error; err != nil {
+	if err := s.db.Where("is_active = ?", true).Find(&repos).Error; err != nil {
 		s.logger.Error("failed to fetch repositories", zap.Error(err))
 		return
 	}

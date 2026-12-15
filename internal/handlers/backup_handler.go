@@ -114,16 +114,3 @@ func (h *BackupHandler) Import(c *gin.Context) {
 	// ImportData currently returns ErrNotImplemented for every format.
 	respondServiceError(c, h.backupService.ImportData(c, content, importFormat))
 }
-
-// DatabaseBackup handles POST /api/v1/backup/database.
-func (h *BackupHandler) DatabaseBackup(c *gin.Context) {
-	user, ok := middleware.GetCurrentUser(c)
-	if !ok || !user.IsAdmin() {
-		response.Unauthorized(c, "Admin access required")
-		return
-	}
-
-	// DatabaseBackup currently returns ErrNotImplemented.
-	_, err := h.backupService.DatabaseBackup(c)
-	respondServiceError(c, err)
-}

@@ -12,7 +12,25 @@ import (
 	"github.com/gitduppy/gitduppy/pkg/validator"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
+
+// ErrLastAdmin is returned when a change would leave no active admin.
+var ErrLastAdmin = fmt.Errorf("%w: cannot demote, deactivate or delete the last active admin", ErrConflict)
+
+// guardLastAdmin fails with ErrLastAdmin when id is the only active admin. It
+// locks the active admin rows so two concurrent demotions cannot both pass.
+func guardLastAdmin(tx *gorm.DB, id uuid.UUID) error {
+	var ids []uuid.UUID
+	if err := tx.Model(&models.User{}).Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("role = ? AND is_active = ?", "admin", true).Pluck("id", &ids).Error; err != nil {
+		return err
+	}
+	if len(ids) == 1 && ids[0] == id {
+		return ErrLastAdmin
+	}
+	return nil
+}
 
 // UserService handles user CRUD operations.
 type UserService struct {
@@ -99,18 +117,6 @@ func (s *UserService) GetUserByID(ctx context.Context, id uuid.UUID) (*models.Us
 	return &user, nil
 }
 
-// GetUserByUsername retrieves a user by username.
-func (s *UserService) GetUserByUsername(ctx context.Context, username string) (*models.User, error) {
-	var user models.User
-	if err := s.db.WithContext(ctx).Where("username = ?", username).First(&user).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, fmt.Errorf("%w: user", ErrNotFound)
-		}
-		return nil, err
-	}
-	return &user, nil
-}
-
 // CreateUserRequest represents a create user request.
 type CreateUserRequest struct {
 	Username string `json:"username" validate:"required"`
@@ -161,9 +167,9 @@ func (s *UserService) CreateUser(ctx context.Context, req *CreateUserRequest) (*
 
 // UpdateUserRequest represents an update user request.
 type UpdateUserRequest struct {
-	Username *string `json:"username,omitempty"`
-	Email    *string `json:"email,omitempty"`
-	Role     *string `json:"role,omitempty"`
+	Username *string `json:"username,omitempty" validate:"omitempty,min=1"`
+	Email    *string `json:"email,omitempty" validate:"omitempty,email"`
+	Role     *string `json:"role,omitempty" validate:"omitempty,oneof=admin user"`
 	IsActive *bool   `json:"is_active,omitempty"`
 }
 
@@ -174,7 +180,9 @@ func (s *UserService) UpdateUser(ctx context.Context, id uuid.UUID, req *UpdateU
 		return nil, err
 	}
 
-	// Update fields if provided
+	// Collect only the provided columns: saving the whole loaded row would
+	// overwrite concurrent changes to columns this request does not touch.
+	updates := map[string]any{}
 	if req.Username != nil {
 		// Check if username is taken by another user
 		var existing models.User
@@ -182,6 +190,7 @@ func (s *UserService) UpdateUser(ctx context.Context, id uuid.UUID, req *UpdateU
 			return nil, fmt.Errorf("%w: username already exists", ErrConflict)
 		}
 		user.Username = *req.Username
+		updates["username"] = user.Username
 	}
 	if req.Email != nil {
 		// Check if email is taken by another user
@@ -190,16 +199,29 @@ func (s *UserService) UpdateUser(ctx context.Context, id uuid.UUID, req *UpdateU
 			return nil, fmt.Errorf("%w: email already exists", ErrConflict)
 		}
 		user.Email = *req.Email
+		updates["email"] = user.Email
 	}
 	if req.Role != nil {
 		user.Role = *req.Role
+		updates["role"] = user.Role
 	}
 	if req.IsActive != nil {
 		user.IsActive = *req.IsActive
+		updates["is_active"] = user.IsActive
 	}
 
 	user.UpdatedAt = time.Now().UTC()
-	if err := s.db.WithContext(ctx).Save(user).Error; err != nil {
+	updates["updated_at"] = user.UpdatedAt
+	demotes := (req.Role != nil && *req.Role != "admin") || (req.IsActive != nil && !*req.IsActive)
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if demotes {
+			if err := guardLastAdmin(tx, id); err != nil {
+				return err
+			}
+		}
+		return tx.Model(&models.User{}).Where("id = ?", id).Updates(updates).Error
+	})
+	if err != nil {
 		return nil, err
 	}
 
@@ -214,12 +236,21 @@ func (s *UserService) UpdateUser(ctx context.Context, id uuid.UUID, req *UpdateU
 
 // DeleteUser deletes a user.
 func (s *UserService) DeleteUser(ctx context.Context, id uuid.UUID) error {
-	result := s.db.WithContext(ctx).Delete(&models.User{}, id)
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected == 0 {
-		return fmt.Errorf("%w: user", ErrNotFound)
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := guardLastAdmin(tx, id); err != nil {
+			return err
+		}
+		result := tx.Delete(&models.User{}, id)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return fmt.Errorf("%w: user", ErrNotFound)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
 	// Evict the deleted user's cached credentials so they cannot be served from the
 	// auth cache for the remainder of the TTL.
@@ -231,12 +262,23 @@ func (s *UserService) DeleteUser(ctx context.Context, id uuid.UUID) error {
 
 // SetUserStatus enables or disables a user.
 func (s *UserService) SetUserStatus(ctx context.Context, id uuid.UUID, isActive bool) error {
-	result := s.db.WithContext(ctx).Model(&models.User{}).Where("id = ?", id).Update("is_active", isActive)
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected == 0 {
-		return fmt.Errorf("%w: user", ErrNotFound)
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if !isActive {
+			if err := guardLastAdmin(tx, id); err != nil {
+				return err
+			}
+		}
+		result := tx.Model(&models.User{}).Where("id = ?", id).Update("is_active", isActive)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return fmt.Errorf("%w: user", ErrNotFound)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
 	// Evict cached credentials so a disabled user stops being authenticated
 	// immediately instead of after the cache TTL.

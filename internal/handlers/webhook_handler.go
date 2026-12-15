@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"hash"
 	"io"
-	"log"
 	"net/http"
 	"sort"
 	"strings"
@@ -63,6 +62,30 @@ func (h *WebhookHandler) authorizeWebhookAccess(c *gin.Context, id uuid.UUID) (*
 		return nil, false
 	}
 	return webhook, true
+}
+
+// authorizeRepoScope ensures the current user may scope a webhook to repoID:
+// the repository must exist and be created by the user, or the user is an admin
+// (same rule as repository modification). On failure it writes the response.
+func (h *WebhookHandler) authorizeRepoScope(c *gin.Context, repoID *uuid.UUID) bool {
+	if repoID == nil {
+		return true
+	}
+	user, ok := middleware.GetCurrentUser(c)
+	if !ok {
+		response.Unauthorized(c, "Not authenticated")
+		return false
+	}
+	var repo models.Repository
+	if err := h.webhookService.DB().Select("id", "created_by").First(&repo, "id = ?", *repoID).Error; err != nil {
+		response.BadRequest(c, "VALIDATION_ERROR", "repository_id does not reference an existing repository")
+		return false
+	}
+	if !user.IsAdmin() && (repo.CreatedBy == nil || *repo.CreatedBy != user.ID) {
+		response.Forbidden(c, "Only the repository owner or an admin can attach a webhook to this repository")
+		return false
+	}
+	return true
 }
 
 // ListWebhooks handles GET /api/v1/webhooks.
@@ -145,6 +168,10 @@ func (h *WebhookHandler) CreateWebhook(c *gin.Context) {
 		return
 	}
 
+	if !h.authorizeRepoScope(c, req.RepositoryID) {
+		return
+	}
+
 	webhook, err := h.webhookService.CreateWebhook(c, user.ID, &req)
 	if err != nil {
 		respondServiceError(c, err)
@@ -168,6 +195,14 @@ func (h *WebhookHandler) UpdateWebhook(c *gin.Context) {
 	var req services.UpdateWebhookRequest
 	if bindErr := c.ShouldBindJSON(&req); bindErr != nil {
 		response.BadRequest(c, "INVALID_REQUEST", bindErr.Error())
+		return
+	}
+
+	if valErr := validator.ValidateStruct(&req); valErr != nil {
+		response.BadRequest(c, "VALIDATION_ERROR", valErr.Error())
+		return
+	}
+	if !h.authorizeRepoScope(c, req.RepositoryID) {
 		return
 	}
 
@@ -261,7 +296,7 @@ func (h *WebhookHandler) ReceiveWebhook(c *gin.Context) {
 	// Try to find matching webhook by URL or custom headers. Only a genuine
 	// zero-match is a 404; a database failure is a server fault and must not be
 	// disguised as not-found.
-	webhook, provider, matchErr := h.findMatchingWebhook(c, body)
+	candidates, provider, matchErr := h.findMatchingWebhook(c, body)
 	if matchErr != nil {
 		if errors.Is(matchErr, errNoWebhookMatch) {
 			response.NotFound(c, "No matching webhook found")
@@ -272,21 +307,31 @@ func (h *WebhookHandler) ReceiveWebhook(c *gin.Context) {
 		return
 	}
 
-	// Verify the HMAC signature (decrypt the at-rest secret first). Fail closed:
-	// this endpoint is unauthenticated, so a webhook without a secret, or one
-	// whose stored secret cannot be decrypted, must not accept deliveries —
-	// otherwise anyone could trigger clone jobs for matching repositories.
-	secret, decErr := h.webhookService.DecryptSecret(webhook.Secret)
-	if decErr != nil {
-		response.Unauthorized(c, "Webhook secret misconfigured")
-		return
+	// Verify the HMAC signature against each candidate (newest first) and use
+	// the first whose secret verifies. Fail closed: this endpoint is
+	// unauthenticated, so a webhook without a secret, or one whose stored secret
+	// cannot be decrypted, must not accept deliveries — otherwise anyone could
+	// trigger clone jobs for matching repositories.
+	var webhook *models.WebhookConfig
+	reason := "Invalid signature"
+	for _, wh := range candidates {
+		secret, decErr := h.webhookService.DecryptSecret(wh.Secret)
+		if decErr != nil {
+			reason = "Webhook secret misconfigured"
+			continue
+		}
+		if secret == "" {
+			reason = "Webhook has no secret configured; unsigned deliveries are rejected"
+			continue
+		}
+		if h.verifySignature(c, secret, body, provider) {
+			webhook = wh
+			break
+		}
+		reason = "Invalid signature"
 	}
-	if secret == "" {
-		response.Unauthorized(c, "Webhook has no secret configured; unsigned deliveries are rejected")
-		return
-	}
-	if !h.verifySignature(c, secret, body, provider) {
-		response.Unauthorized(c, "Invalid signature")
+	if webhook == nil {
+		response.Unauthorized(c, reason)
 		return
 	}
 
@@ -308,7 +353,7 @@ func (h *WebhookHandler) ReceiveWebhook(c *gin.Context) {
 }
 
 // findMatchingWebhook finds a webhook that matches the incoming request.
-func (h *WebhookHandler) findMatchingWebhook(c *gin.Context, body []byte) (*models.WebhookConfig, string, error) {
+func (h *WebhookHandler) findMatchingWebhook(c *gin.Context, body []byte) ([]*models.WebhookConfig, string, error) {
 	if c.GetHeader("X-GitHub-Event") != "" {
 		return h.matchProvider(c, providerGitHub, body, h.matchesGitHubWebhook)
 	}
@@ -326,7 +371,7 @@ func (h *WebhookHandler) findMatchingWebhook(c *gin.Context, body []byte) (*mode
 // the latter instead of masking DB errors as not-found.
 var errNoWebhookMatch = errors.New("no matching webhook found")
 
-func (h *WebhookHandler) matchProvider(c *gin.Context, provider string, body []byte, matchFunc func(wh *models.WebhookConfig, c *gin.Context, body []byte) bool) (*models.WebhookConfig, string, error) {
+func (h *WebhookHandler) matchProvider(c *gin.Context, provider string, body []byte, matchFunc func(wh *models.WebhookConfig, c *gin.Context, body []byte) bool) ([]*models.WebhookConfig, string, error) {
 	var webhooks []models.WebhookConfig
 	if err := h.webhookService.DB().Where("provider = ? AND is_active = ?", provider, true).Find(&webhooks).Error; err != nil {
 		return nil, "", fmt.Errorf("listing webhooks for provider %s: %w", provider, err)
@@ -344,10 +389,7 @@ func (h *WebhookHandler) matchProvider(c *gin.Context, provider string, body []b
 	if len(matches) == 0 {
 		return nil, "", fmt.Errorf("%w for provider %s", errNoWebhookMatch, provider)
 	}
-	if len(matches) > 1 {
-		log.Printf("Warning: Multiple webhooks matched for provider %s", provider)
-	}
-	return matches[0], provider, nil
+	return matches, provider, nil
 }
 
 // matchesGitHubWebhook checks if the request matches a GitHub webhook.

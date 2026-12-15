@@ -60,8 +60,9 @@ services:
     # filesystem below.
     tmpfs:
       - /tmp
+      - /app/logs
     # Immutable root filesystem: every writable path the app needs is a bind
-    # mount (/app/storage/*) or tmpfs (/tmp), so nothing can modify the image at
+    # mount (/app/storage/*) or tmpfs (/tmp, /app/logs), so nothing can modify the image at
     # runtime. Safe now that the mounts above align with config.yaml's storage
     # paths.
     read_only: true
