@@ -56,7 +56,7 @@ func (w *CloneWorker) runPostClone(logger *zap.Logger, job *models.CloneJob, rep
 
 	// Send webhook event for clone success
 	if w.webhookSender != nil {
-		_ = w.webhookSender.SendEvent(w.ctx, "clone.success", map[string]any{
+		_ = w.webhookSender.SendEvent(w.ctx, repo.ID, "clone.success", map[string]any{
 			"repository_id":   repo.ID.String(),
 			"repository_name": repo.Name,
 			"job_id":          job.ID.String(),

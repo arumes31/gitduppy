@@ -20,7 +20,10 @@ func TestWebhookSecretEncryptRoundTrip(t *testing.T) {
 	s := &WebhookService{encryption: enc}
 
 	const secret = "super-secret-hmac-key"
-	stored := s.encryptSecret(secret)
+	stored, err := s.encryptSecret(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if stored == secret {
 		t.Fatal("secret should not be stored in plaintext")
 	}
@@ -65,8 +68,21 @@ func TestWebhookSecretLegacyPlaintext(t *testing.T) {
 func TestWebhookSecretEmptyStaysEmpty(t *testing.T) {
 	enc, _ := crypto.NewEncryptionService(strings.Repeat("k", 32))
 	s := &WebhookService{encryption: enc}
-	if got := s.encryptSecret(""); got != "" {
-		t.Errorf("empty secret should stay empty, got %q", got)
+	if got, err := s.encryptSecret(""); got != "" || err != nil {
+		t.Errorf("empty secret should stay empty without error: %v", err)
+	}
+}
+
+func TestWebhookSecretMissingEncryptionStopsBeforeWrite(t *testing.T) {
+	// No database: a new nonempty secret must fail before touching storage.
+	s := &WebhookService{}
+	secret := uuid.NewString()
+	if result, err := s.CreateWebhook(t.Context(), uuid.New(), &CreateWebhookRequest{Secret: secret}); result != nil || err == nil {
+		t.Fatal("create must refuse a new plaintext secret")
+	}
+	replacement := secret
+	if result, err := s.UpdateWebhook(t.Context(), uuid.New(), &UpdateWebhookRequest{Secret: &replacement}); result != nil || err == nil {
+		t.Fatal("update must refuse a new plaintext secret")
 	}
 }
 

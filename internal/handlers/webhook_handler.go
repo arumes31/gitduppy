@@ -21,6 +21,7 @@ import (
 	"github.com/gitduppy/gitduppy/pkg/response"
 	"github.com/gitduppy/gitduppy/pkg/validator"
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 const (
@@ -29,6 +30,8 @@ const (
 	providerBitbucket = "bitbucket"
 	providerGeneric   = "generic"
 )
+
+var errWebhookRepositoryForbidden = errors.New("webhook is not authorized for this repository")
 
 // WebhookHandler handles webhook requests.
 type WebhookHandler struct {
@@ -344,6 +347,10 @@ func (h *WebhookHandler) ReceiveWebhook(c *gin.Context) {
 
 	// Trigger clone jobs for matching repositories.
 	if triggerErr := h.triggerCloneJobs(c, webhook, body); triggerErr != nil {
+		if errors.Is(triggerErr, errWebhookRepositoryForbidden) {
+			response.Forbidden(c, "Webhook is not authorized for this repository")
+			return
+		}
 		logServerError(c, triggerErr)
 		response.InternalError(c, "Failed to trigger clone jobs")
 		return
@@ -633,42 +640,54 @@ func (h *WebhookHandler) triggerCloneJobs(c *gin.Context, webhook *models.Webhoo
 		return fmt.Errorf("missing repository URL in payload")
 	}
 
-	// If webhook is associated with a specific repository
+	if webhook.RepositoryID == nil && webhook.URLPattern == "" {
+		return nil
+	}
+
+	// A stored signature secret is not proof the owner still has access.
+	db := h.webhookService.DB().WithContext(c)
+	var owner models.User
+	if err := db.Select("id", "role", "is_active").First(&owner, "id = ?", webhook.UserID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return errWebhookRepositoryForbidden
+		}
+		return err
+	}
+	if !owner.IsActive {
+		return errWebhookRepositoryForbidden
+	}
+
 	if webhook.RepositoryID != nil {
-		_, err := h.webhookService.CloneService().CreateCloneJob(c, *webhook.RepositoryID, "webhook")
+		var repo models.Repository
+		if err := db.Select("id", "created_by").First(&repo, "id = ?", *webhook.RepositoryID).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return errWebhookRepositoryForbidden
+			}
+			return err
+		}
+		if !webhook.AuthorizesRepository(&owner, &repo) {
+			return errWebhookRepositoryForbidden
+		}
+		_, err := h.webhookService.CloneService().CreateCloneJob(c, repo.ID, "webhook")
 		return err
 	}
 
-	// If webhook has a URL pattern, find the specific matching repository.
-	// The webhook matched the pattern via a fold/substring comparison, and the
-	// payload URL (e.g. an html_url) may differ from the stored clone URL, so
-	// resolve the repository by canonical identity instead of an exact column
-	// match to avoid spurious "repository not found" failures.
-	if webhook.URLPattern != "" {
-		// Only repositories the webhook owner may modify: a non-admin's pattern
-		// must not trigger clones of other users' repositories.
-		db := h.webhookService.DB().WithContext(c)
-		var owner models.User
-		if err := db.First(&owner, "id = ?", webhook.UserID).Error; err != nil {
-			return err
-		}
-		query := db
-		if !owner.IsAdmin() {
-			query = query.Where("created_by = ?", owner.ID)
-		}
-		var repos []models.Repository
-		if err := query.Find(&repos).Error; err != nil {
-			return err
-		}
-		target := normalizeRepoURL(repoURL)
-		for i := range repos {
-			if normalizeRepoURL(repos[i].URL) == target {
-				_, err := h.webhookService.CloneService().CreateCloneJob(c, repos[i].ID, "webhook")
-				return err
-			}
-		}
-		return fmt.Errorf("repository not found for URL %s", repoURL)
+	// A payload URL can differ from the stored clone URL (for example
+	// html_url). Resolve the repository by its canonical identity.
+	query := db.Select("id", "url", "created_by")
+	if !owner.IsAdmin() {
+		query = query.Where("created_by = ?", owner.ID)
 	}
-
-	return nil
+	var repos []models.Repository
+	if err := query.Find(&repos).Error; err != nil {
+		return err
+	}
+	target := normalizeRepoURL(repoURL)
+	for i := range repos {
+		if normalizeRepoURL(repos[i].URL) == target && webhook.AuthorizesRepository(&owner, &repos[i]) {
+			_, err := h.webhookService.CloneService().CreateCloneJob(c, repos[i].ID, "webhook")
+			return err
+		}
+	}
+	return errWebhookRepositoryForbidden
 }
