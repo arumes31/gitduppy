@@ -1,5 +1,4 @@
 <div align="center"><a name="readme-top"></a>
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.svg">
   <img src=".github/assets/banner-light.svg" width="100%" alt="GitDuppy: mirror your Git repositories to a server you control">
@@ -17,6 +16,9 @@
 
 </div>
 
+![GitDuppy walkthrough: add a local Git repository, sync the mirror, and open its README](.github/assets/demo.webp)
+*Recorded using a disposable instance and a synthetic repository.*
+
 <details>
 <summary>Table of contents</summary>
 
@@ -30,7 +32,6 @@
 - [Community and support](#community-and-support)
 - [Star history](#star-history)
 - [License](#license)
-
 </details>
 
 ## Features
@@ -54,7 +55,7 @@
   <img src=".github/assets/how-it-works-light.svg" width="100%" alt="Add a repository, schedule it, mirror it, browse and serve it">
 </picture>
 
-You register a repository by URL in the web UI or the REST API. A worker pool clones it into `/app/storage/repos` and syncs it on its schedule, with retries. You browse the mirror, export backups, and keep everything in Postgres and on your own disk.
+Register a URL in the web UI or API. Workers keep a mirror on your disk; Postgres stores schedules, metadata and audit history. [Try the first sync](#quick-start).
 
 ## Quick start
 
@@ -64,7 +65,7 @@ printf 'ENCRYPTION_KEY=%s\nSESSION_SECRET=%s\nCSRF_KEY=%s\nBOOTSTRAP_ADMIN_PASSW
 docker compose -f docker-compose.ghcr.yml up -d
 ```
 
-Open <http://localhost:7659> and sign in as `admin` with the `BOOTSTRAP_ADMIN_PASSWORD` from `.env`. It only applies when the first start creates the admin user; change it after you sign in.
+Open <http://localhost:7659> and sign in as `admin@gitmirrors.local` using the bootstrap password in `.env`; change it after the first login. For a first sync, add a small public Git repository you control, trigger **Sync**, then check the job result and browse the mirrored commits.
 
 ## Installation
 
@@ -150,7 +151,6 @@ docker compose -f docker-compose.ghcr.yml pull && docker compose -f docker-compo
 - **`denied` on pull**: run `docker logout ghcr.io` and pull again; the image is public.
 - **Permission errors on volumes**: the app runs as UID/GID 1000. Run `sudo chown -R 1000:1000 ./data/gitduppy`.
 - **Container restarts or is unhealthy**: read `docker compose -f docker-compose.ghcr.yml logs gitduppy` (or `docker logs gitduppy` for the `docker run` form). A missing or placeholder master key stops the server at startup.
-
 </details>
 </details>
 
@@ -166,7 +166,6 @@ export GITMIRRORS_SECURITY_MASTER_KEY="$(openssl rand -hex 32)"
 ```
 
 `make help` lists the test, lint and Docker targets. Prebuilt binaries are attached to each [release][releases-link].
-
 </details>
 
 <details>
