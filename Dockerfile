@@ -34,6 +34,7 @@ FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c60
 # so no runtime write to /etc/gitconfig is needed.
 # apk upgrade pulls security fixes published after the pinned base digest was built.
 RUN apk --no-cache upgrade \
+    && apk --no-cache add --upgrade 'busybox>=1.38.0-r13' 'busybox-binsh>=1.38.0-r13' 'ssl_client>=1.38.0-r13' \
     && apk --no-cache add ca-certificates su-exec git git-lfs wget \
     && git config --system --add safe.directory '*'
 
