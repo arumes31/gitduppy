@@ -201,7 +201,7 @@ type CloneWorker struct {
 
 // WebhookSender interface for sending webhook events.
 type WebhookSender interface {
-	SendEvent(ctx context.Context, eventType string, payload map[string]any) error
+	SendEvent(ctx context.Context, repositoryID uuid.UUID, eventType string, payload map[string]any) error
 }
 
 // EmailSender interface for sending email notifications.
@@ -855,11 +855,11 @@ func (w *CloneWorker) processJob(logger *zap.Logger, job *models.CloneJob) {
 
 		// Send webhook event for clone failure
 		if w.webhookSender != nil {
-			_ = w.webhookSender.SendEvent(w.ctx, "clone.failed", map[string]any{
+			_ = w.webhookSender.SendEvent(w.ctx, repo.ID, "clone.failed", map[string]any{
 				"repository_id":   repo.ID.String(),
 				"repository_name": repo.Name,
 				"job_id":          job.ID.String(),
-				"error":           err.Error(),
+				"error":           "clone failed",
 				"timestamp":       time.Now().UTC().Format(time.RFC3339),
 				"trigger_type":    job.TriggerType,
 			})

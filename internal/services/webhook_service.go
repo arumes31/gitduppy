@@ -195,20 +195,20 @@ func (s *WebhookService) SetAllowPrivateTargets(allow bool) {
 	s.transport = netguard.Policy{AllowPrivate: allow, AllowLoopback: allow}.Transport()
 }
 
-// encryptSecret returns the at-rest representation of a webhook secret. Empty
-// secrets stay empty; otherwise the value is AES-encrypted and prefix-tagged. If
-// encryption fails it falls back to storing plaintext (so the secret is not lost)
-// but logs an error so operators can tell it was persisted unencrypted.
-func (s *WebhookService) encryptSecret(secret string) string {
-	if secret == "" || s.encryption == nil {
-		return secret
+// encryptSecret represents empty (unsigned) configuration explicitly and
+// refuses to persist plaintext for a new nonempty secret.
+func (s *WebhookService) encryptSecret(secret string) (string, error) {
+	if secret == "" {
+		return "", nil
+	}
+	if s.encryption == nil {
+		return "", errors.New("webhook secret encryption is not configured")
 	}
 	ct, err := s.encryption.EncryptString(secret)
 	if err != nil {
-		zap.L().Named("webhook-service").Error("failed to encrypt webhook secret; storing it UNENCRYPTED (plaintext) as a fallback", zap.Error(err))
-		return secret
+		return "", fmt.Errorf("encrypt webhook secret: %w", err)
 	}
-	return encSecretPrefix + ct
+	return encSecretPrefix + ct, nil
 }
 
 // DecryptSecret exposes the at-rest secret in usable plaintext for callers
@@ -317,8 +317,12 @@ type CreateWebhookRequest struct {
 }
 
 // CreateWebhook creates a new webhook.
-func (s *WebhookService) CreateWebhook(_ context.Context, userID uuid.UUID, req *CreateWebhookRequest) (*models.WebhookConfig, error) {
+func (s *WebhookService) CreateWebhook(ctx context.Context, userID uuid.UUID, req *CreateWebhookRequest) (*models.WebhookConfig, error) {
 	if err := validateDeliveryLimits(&req.RetryCount, &req.TimeoutSeconds); err != nil {
+		return nil, err
+	}
+	secret, err := s.encryptSecret(req.Secret)
+	if err != nil {
 		return nil, err
 	}
 	webhook := &models.WebhookConfig{
@@ -326,7 +330,7 @@ func (s *WebhookService) CreateWebhook(_ context.Context, userID uuid.UUID, req 
 		UserID:         userID,
 		Name:           req.Name,
 		URL:            req.URL,
-		Secret:         s.encryptSecret(req.Secret),
+		Secret:         secret,
 		Events:         req.Events,
 		IsActive:       req.IsActive,
 		RetryCount:     req.RetryCount,
@@ -348,7 +352,7 @@ func (s *WebhookService) CreateWebhook(_ context.Context, userID uuid.UUID, req 
 		webhook.TimeoutSeconds = webhookDefaultTimeout
 	}
 
-	if err := s.db.Create(webhook).Error; err != nil {
+	if err := s.db.WithContext(ctx).Create(webhook).Error; err != nil {
 		return nil, err
 	}
 
@@ -374,6 +378,14 @@ func (s *WebhookService) UpdateWebhook(ctx context.Context, id uuid.UUID, req *U
 	if err := validateDeliveryLimits(req.RetryCount, req.TimeoutSeconds); err != nil {
 		return nil, err
 	}
+	var secret string
+	if req.Secret != nil {
+		var err error
+		secret, err = s.encryptSecret(*req.Secret)
+		if err != nil {
+			return nil, err
+		}
+	}
 	webhook, err := s.GetWebhookByID(ctx, id)
 	if err != nil {
 		return nil, err
@@ -386,7 +398,7 @@ func (s *WebhookService) UpdateWebhook(ctx context.Context, id uuid.UUID, req *U
 		webhook.URL = *req.URL
 	}
 	if req.Secret != nil {
-		webhook.Secret = s.encryptSecret(*req.Secret)
+		webhook.Secret = secret
 	}
 	if req.Events != nil {
 		webhook.Events = req.Events
@@ -430,8 +442,13 @@ func (s *WebhookService) DeleteWebhook(_ context.Context, id uuid.UUID) error {
 	return nil
 }
 
-// SendEvent sends a webhook event to all subscribed webhooks.
-func (s *WebhookService) SendEvent(ctx context.Context, eventType string, payload map[string]any) error {
+// SendEvent sends repository events only to subscribers authorized for that repository.
+func (s *WebhookService) SendEvent(ctx context.Context, repositoryID uuid.UUID, eventType string, payload map[string]any) error {
+	db := s.db.WithContext(ctx)
+	var repo models.Repository
+	if err := db.Select("id", "created_by").First(&repo, "id = ?", repositoryID).Error; err != nil {
+		return err
+	}
 	// events is a JSONB array column, so the containment operand must be a JSON
 	// array literal (e.g. ["clone.failed"]). Passing a Go []string encodes a
 	// Postgres text[] instead, which errors with "invalid input syntax for type
@@ -441,11 +458,16 @@ func (s *WebhookService) SendEvent(ctx context.Context, eventType string, payloa
 		return err
 	}
 	var webhooks []models.WebhookConfig
-	if err := s.db.Where("is_active = ? AND events @> ?::jsonb", true, string(eventJSON)).Find(&webhooks).Error; err != nil {
+	if err := db.Preload("User", "is_active = ?", true).
+		Where("is_active = ? AND events @> ?::jsonb AND (repository_id IS NULL OR repository_id = ?)", true, string(eventJSON), repo.ID).
+		Find(&webhooks).Error; err != nil {
 		return err
 	}
 
 	for _, webhook := range webhooks {
+		if !webhook.AuthorizesRepository(webhook.User, &repo) {
+			continue
+		}
 		// Deliveries must outlive the triggering request, so they are queued to
 		// the service's worker pool (bounded, cancelled on Stop) rather than tied
 		// to ctx. A full queue drops the delivery with an error log instead of

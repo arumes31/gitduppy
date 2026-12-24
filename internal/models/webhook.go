@@ -30,6 +30,19 @@ type WebhookConfig struct {
 	Deliveries []WebhookDelivery `gorm:"foreignKey:WebhookConfigID" json:"-"`
 }
 
+// AuthorizesRepository checks the live webhook owner and effective repository
+// scope. An unscoped user webhook covers that user's repositories only;
+// administrators may configure instance-wide delivery.
+func (w WebhookConfig) AuthorizesRepository(owner *User, repo *Repository) bool {
+	if !w.IsActive || owner == nil || !owner.IsActive || owner.ID != w.UserID || repo == nil || repo.ID == uuid.Nil || repo.DeletedAt.Valid {
+		return false
+	}
+	if w.RepositoryID != nil && *w.RepositoryID != repo.ID {
+		return false
+	}
+	return owner.IsAdmin() || (repo.CreatedBy != nil && *repo.CreatedBy == owner.ID)
+}
+
 // TableName specifies the table name for the WebhookConfig model.
 func (WebhookConfig) TableName() string {
 	return "webhook_configs"
