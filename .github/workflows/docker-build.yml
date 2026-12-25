@@ -3,19 +3,29 @@ name: Docker Build and Push
 on:
   push:
     branches: [main]
-    tags: ['v*']
+    # Creating a GitHub release for a new tag pushes that tag, so a separate
+    # release trigger would only publish the same tags twice.
+    tags: ['v*.*.*']
     paths-ignore:
       - '**/*.md'
+      - '**/*_test.go'
       - 'docs/**'
       - 'LICENSE'
       - '.github/ISSUE_TEMPLATE/**'
-  release:
-    types: [published]
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - '**/*_test.go'
+      - 'docs/**'
+      - 'LICENSE'
+      - '.github/ISSUE_TEMPLATE/**'
   workflow_dispatch:
 
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
+  APP_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
 
 permissions:
   contents: read
@@ -25,14 +35,60 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build-and-push:
+  # Pull requests stop after this job: no registry login, no write permissions.
+  scan:
+    name: Build and Scan Docker Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      build_time: ${{ steps.time.outputs.now }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Record build time
+        id: time
+        run: echo "now=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build amd64 image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: gitduppy:scan
+          cache-from: type=gha
+          # Other branches cannot read a PR's cache; writing it only evicts useful ones.
+          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max' || '' }}
+          build-args: |
+            BUILD_TIME=${{ steps.time.outputs.now }}
+            VERSION=${{ env.APP_VERSION }}
+
+      - name: Scan image for critical vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: gitduppy:scan
+          version: v0.77.0
+          severity: CRITICAL
+          # Without a released fix there is nothing to change here, so do not block on it.
+          ignore-unfixed: true
+          exit-code: '1'
+
+  publish:
     name: Build and Push Docker Image
+    needs: scan
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: read
       packages: write
-
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -45,6 +101,9 @@ jobs:
           # Only the arm64 runtime stage needs emulation; Go cross-compiles natively.
           platforms: arm64
 
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
       - name: Log in to Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -52,26 +111,27 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
       - name: Extract metadata (tags, labels)
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          # `latest` stays on main: the compose files use it, and moving it to version
+          # tags only would silently stop updates for existing installs.
           tags: |
             type=ref,event=branch
-            type=ref,event=pr
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=sha,prefix=dev-
             type=sha,format=long
-            type=raw,value=latest,enable=${{ github.ref == format('refs/heads/{0}', 'main') }}
-            type=raw,value=dev,enable=${{ github.ref == format('refs/heads/{0}', 'main') }}
-            type=raw,value=prod,enable=${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'release' }}
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=edge,enable={{is_default_branch}}
+            type=raw,value=dev,enable={{is_default_branch}}
+            type=raw,value=prod,enable=${{ github.ref_type == 'tag' }}
 
+      # Same build args as the scan job, so the amd64 layers are the scanned ones.
       - name: Build and push Docker image
+        id: push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -80,15 +140,15 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
-          cache-to: type=gha,mode=max
           build-args: |
-            BUILD_TIME=${{ github.event.head_commit.timestamp || github.event.release.created_at }}
-            VERSION=${{ github.event.release.tag_name || github.sha }}
-            VCS_REF=${{ github.sha }}
+            BUILD_TIME=${{ needs.scan.outputs.build_time }}
+            VERSION=${{ env.APP_VERSION }}
           provenance: mode=max
           sbom: true
 
-      - name: Generate image digest
-        run: |
-          echo "Image built for linux/amd64,linux/arm64"
-          echo "Tags: ${{ steps.meta.outputs.tags }}"
+      # Check with: gh attestation verify oci://ghcr.io/<owner>/<repo>:<tag> --repo <owner>/<repo>
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.push.outputs.digest }}
