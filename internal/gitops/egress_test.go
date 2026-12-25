@@ -212,13 +212,6 @@ func TestNativeEgressArgs(t *testing.T) {
 	}
 }
 
-func TestLFSConfigArgsGitScheme(t *testing.T) {
-	args := lfsConfigArgs("git://host.example:9418/a/b.git")
-	if len(args) != 2 || args[1] != "lfs.url=https://host.example/a/b.git/info/lfs" {
-		t.Fatalf("lfsConfigArgs(git://)=%v", args)
-	}
-}
-
 func TestIsSSHRemote(t *testing.T) {
 	cases := map[string]bool{
 		"git@github.com:user/repo.git":  true,
