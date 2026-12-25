@@ -143,11 +143,16 @@ docker run -d --name gitduppy -p 7659:8080 --restart unless-stopped \
 
 **Architectures:** `linux/amd64`, `linux/arm64`. Every image includes an SBOM and build provenance.
 
-**Update:** back up `./data` first and store the master key separately from that backup. Then run:
+**Update:** stop the stack before you back up `./data`, because a copy of a running database may not start. Store the master key separately from that backup.
 
 ```bash
-docker compose -f docker-compose.ghcr.yml pull && docker compose -f docker-compose.ghcr.yml up -d
+docker compose -f docker-compose.ghcr.yml pull
+docker compose -f docker-compose.ghcr.yml stop -t 60
+sudo cp -a data "data-backup-$(date +%F)"
+docker compose -f docker-compose.ghcr.yml up -d
 ```
+
+A new major Postgres version upgrades the database files in place, so this backup is the only way back. Changes to `postgresql.conf` or made with `ALTER SYSTEM` are not carried over; set them again afterwards.
 
 <details>
 <summary>Troubleshooting</summary>
