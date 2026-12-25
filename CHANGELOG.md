@@ -33,6 +33,9 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Login lockout** is tracked per account and client IP, so the `admin`
   account can no longer be locked out by a third party.
 - **Inbound webhooks** without a secret reject deliveries.
+- **Clone URLs** with percent-encoded control characters in the path are
+  rejected; over `git://` an encoded CR/LF reached the socket decoded and could
+  inject commands into another service on the target host.
 - Auth exclusions match exact paths; container base images are pinned by digest
   and the app binary/templates are no longer owned by the runtime user.
 - Repository pages accept only a valid repository ID and commit hash in the URL.

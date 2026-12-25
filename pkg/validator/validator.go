@@ -97,6 +97,13 @@ func ValidateGitURL(rawURL string) bool {
 		return false
 	}
 
+	// The git:// transport writes the decoded path to the socket as is, so an
+	// encoded CR/LF (%0d%0a) would smuggle command lines into a non-git service
+	// (e.g. Redis) listening on the target port.
+	if containsControlChar(parsed.Path) {
+		return false
+	}
+
 	if parsed.User != nil {
 		if _, hasPassword := parsed.User.Password(); hasPassword {
 			return false

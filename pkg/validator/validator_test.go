@@ -23,6 +23,12 @@ func TestValidateGitURL(t *testing.T) {
 		"ftp://host/x.git":       false,
 		"file:///etc/passwd.git": false,
 		"ext::sh -c whoami":      false,
+		// Rejected: percent-encoded control characters in the path, which
+		// git:// would write to the socket decoded.
+		"git://host:6379/x%0d%0aFLUSHALL%0d%0a.git": false,
+		"git://host/x%00host=other.git":             false,
+		"https://host/a%0Ab.git":                    false,
+		"https://host/a%20b.git":                    true,
 	}
 	for in, want := range cases {
 		if got := ValidateGitURL(in); got != want {
