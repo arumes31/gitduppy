@@ -9,7 +9,8 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Security
 - **Repository storage paths** can no longer be changed through the API
   (`storage_path` is ignored on update), and every delete, restore, purge, clone
-  and browse operation refuses paths outside `<base_path>/shards/`.
+  and browse operation refuses paths outside `<base_path>/shards/`. The
+  misleading `storage_path` request field was removed.
 - **Repository permissions**: mutating repository, tag and clone-job routes are
   limited to the repository's creator or an admin. Changing a repository URL to a
   different host requires re-entering its credentials.
@@ -34,8 +35,29 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Inbound webhooks** without a secret reject deliveries.
 - Auth exclusions match exact paths; container base images are pinned by digest
   and the app binary/templates are no longer owned by the runtime user.
+- Repository pages accept only a valid repository ID and commit hash in the URL.
+- Request bodies are limited to 1 MB.
+- **Webhooks** only receive events from, and trigger syncs of, repositories their
+  owner may modify. A webhook secret that cannot be encrypted is refused.
+- **Git and LFS traffic** goes through an egress proxy that enforces the SSRF
+  rules, and credentials are sent only to the repository's current URL.
+- **OAuth**: sign-in state is single-use and bound to the browser session, an
+  account linked to one provider is never re-linked by a matching email, and
+  GitLab emails must be confirmed.
+- **Configuration export** contains only an allowlist of fields; the YAML export
+  no longer leaks secrets.
+- **Repository responses** no longer include the creator's account record.
+- **Last admin**: the last active admin can no longer be demoted, disabled or
+  deleted.
+- **SMTP** requires TLS unless `email.allow_insecure` is set.
 
 ### Fixed
+- **Ignored settings**: native TLS, the password policy, the auth rate limit and
+  audit-log retention now take effect; unknown configuration keys are reported at
+  startup.
+- **Topic sync** no longer fails on tags created by early versions.
+- **Permanent clone errors** (repository not found, authentication) back off for
+  24 hours and alert once instead of retrying every interval.
 - **Storage paths**: legacy repositories whose `StoragePath` predates the
   base-joined layout are normalized (and relocated on disk) at startup, and the
   companion `.wiki` mirror is moved alongside the main tree.
@@ -68,6 +90,8 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   indexes for repository search.
 
 ### Changed
+- **Postgres 18**: the compose files upgrade an existing Postgres 16 data
+  directory in place on first start. Back up `./data/postgres` before updating.
 - **Session cookies** are now `SameSite=Lax` and `Secure` over HTTPS.
 - **Webhook secrets** are encrypted at rest (AES-256-GCM), transparently
   readable for legacy plaintext values.
@@ -76,10 +100,6 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   are cached briefly; the storage-size walk is cached and runs off the request
   path.
 - **GitHub metadata fetches** share one connection-pooling HTTP client.
-
-### Security
-- Removed the ignored, misleading `storage_path` request field; the storage
-  location is derived server-side.
 
 ---
 
