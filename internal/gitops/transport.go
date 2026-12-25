@@ -28,13 +28,14 @@ const (
 	gitResponseHeaderTimeout = 5 * time.Minute
 )
 
-// egressPolicy is the address policy applied to every outbound Git connection:
-// go-git's HTTP(S) transport (dial-time check of the resolved address, so
+// egressPolicy is the address policy applied to outbound HTTP(S) and LFS
+// connections: go-git's HTTP(S) transport (dial-time check of the resolved address, so
 // redirects and DNS rebinding cannot reach a blocked range) and the local
 // egress proxy native git/git-lfs subprocesses are forced through. Private
 // networks are allowed by default because self-hosted Git servers commonly
 // live there; loopback is opt-in via SetEgressPolicy. Link-local and cloud
-// metadata addresses are always blocked by netguard.
+// metadata addresses are always blocked by netguard. go-git offers no dial hook
+// for git:// and ssh://, so those only get the host lookup before a clone.
 //
 //nolint:gochecknoglobals
 var egressPolicy atomic.Pointer[netguard.Policy]
