@@ -84,17 +84,17 @@ oauth:
   github:
     client_id: ""
     client_secret: ""
-    redirect_url: "http://localhost:8080/api/v1/auth/oauth/github/callback"
+    redirect_url: "http://localhost:8080/api/v1/oauth/github/callback"
     scopes: ["read:user", "repo"]
   gitlab:
     client_id: ""
     client_secret: ""
-    redirect_url: "http://localhost:8080/api/v1/auth/oauth/gitlab/callback"
+    redirect_url: "http://localhost:8080/api/v1/oauth/gitlab/callback"
     scopes: ["read_api", "read_repository"]
   google:
     client_id: ""
     client_secret: ""
-    redirect_url: "http://localhost:8080/api/v1/auth/oauth/google/callback"
+    redirect_url: "http://localhost:8080/api/v1/oauth/google/callback"
     scopes: ["email", "profile"]
 
 email:

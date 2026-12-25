@@ -3,13 +3,6 @@
 {
     # Automatic HTTPS
     email {$EMAIL}
-    
-    # Enable HTTP/3
-    servers {
-        protocol {
-            experimental_http3
-        }
-    }
 }
 
 # Production domain

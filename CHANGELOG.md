@@ -58,6 +58,8 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Topic sync** no longer fails on tags created by early versions.
 - **Permanent clone errors** (repository not found, authentication) back off for
   24 hours and alert once instead of retrying every interval.
+- **Example files**: OAuth callback URLs in `config.example.yaml` match the real
+  routes, and the example Caddyfile loads in current Caddy 2 releases.
 - **Storage paths**: legacy repositories whose `StoragePath` predates the
   base-joined layout are normalized (and relocated on disk) at startup, and the
   companion `.wiki` mirror is moved alongside the main tree.
