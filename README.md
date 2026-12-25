@@ -1,4 +1,4 @@
-<div align="center"><a name="readme-top"></a>
+<div align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.svg">
   <img src=".github/assets/banner-light.svg" width="100%" alt="GitDuppy: mirror your Git repositories to a server you control">
@@ -6,9 +6,9 @@
 
 **Keep a self-hosted, scheduled mirror of your GitHub, GitLab and Git repositories.**
 
-[Changelog](CHANGELOG.md) · [Releases][releases-link] · [Container image][ghcr-link] · [Security](SECURITY.md)
+[Quick start](#quick-start) · [Configuration](#configuration) · [Container image][ghcr-link] · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
-[![Release][release-shield]][releases-link]
+[![Go version][go-shield]](go.mod)
 [![CI][ci-shield]][ci-link]
 [![License][license-shield]][license-link]
 [![GHCR][ghcr-shield]][ghcr-link]
@@ -38,46 +38,52 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/features-dark.svg">
-  <img src=".github/assets/features-light.svg" width="100%" alt="Feature overview">
+  <img src=".github/assets/features-light.svg" width="100%" alt="Six features: scheduled mirroring, GitHub metadata, repository browser, accounts and access, operations, security defaults">
 </picture>
 
-- **Scheduled mirroring** of any Git URL, with per-repository schedules, manual sync and cancellable jobs.
+- **Scheduled mirroring** of any Git URL, with Git LFS, per-repository intervals, manual sync and cancellable jobs.
 - **GitHub metadata**: issues, pull requests, releases and wikis, not only the Git history.
-- **Repository browser**: files, branches, tags, commit history and diffs in the web UI.
+- **Repository browser**: files, branches, tags, commit history, diffs and code search in the web UI.
 - **Accounts**: local users, GitHub/GitLab/Google OAuth, API keys, admin and user roles.
-- **Operations**: audit log, health checks, Prometheus metrics, signed webhooks, backup export and import.
+- **Operations**: audit log, health checks, Prometheus metrics, signed webhooks and configuration export.
 - **Security**: credentials encrypted with AES-256-GCM, origin-based CSRF checks, SSRF guards and rate limiting.
+
+> [!IMPORTANT]
+> Signing in with GitHub, or linking a GitHub account, mirrors every non-archived repository that account can reach, including private and organization ones. Every signed-in user can read every mirror.
 
 ## How it works
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/how-it-works-dark.svg">
-  <img src=".github/assets/how-it-works-light.svg" width="100%" alt="Add a repository, schedule it, mirror it, browse and serve it">
+  <img src=".github/assets/how-it-works-light.svg" width="100%" alt="Four steps: add any Git URL, schedule it, mirror it to your own disk, browse it in the web UI">
 </picture>
 
-Register a URL in the web UI or API. Workers keep a mirror on your disk; Postgres stores schedules, metadata and audit history. [Try the first sync](#quick-start).
+Add a Git URL in the web UI or through the API. Workers mirror it to your disk on its schedule or on demand. Postgres stores accounts, schedules, jobs and the audit log.
 
 ## Quick start
 
 ```bash
 git clone https://github.com/arumes31/gitduppy.git && cd gitduppy && cp config.example.yaml config.yaml
-printf 'ENCRYPTION_KEY=%s\nSESSION_SECRET=%s\nCSRF_KEY=%s\nBOOTSTRAP_ADMIN_PASSWORD=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 16)" "$(openssl rand -hex 16)" "$(openssl rand -hex 12)" > .env
+for k in ENCRYPTION_KEY SESSION_SECRET CSRF_KEY BOOTSTRAP_ADMIN_PASSWORD; do echo "$k=$(openssl rand -hex 32)"; done > .env
 docker compose -f docker-compose.ghcr.yml up -d
 ```
 
-Open <http://localhost:7659> and sign in as `admin@gitmirrors.local` using the bootstrap password in `.env`; change it after the first login. For a first sync, add a small public Git repository you control, trigger **Sync**, then check the job result and browse the mirrored commits.
+1. Open <http://localhost:7659> and sign in as `admin@gitmirrors.local` with `BOOTSTRAP_ADMIN_PASSWORD` from `.env`.
+2. Change that password under **Settings**.
+3. Add a small public repository, select **Sync Now** and browse the mirrored commits.
+4. Keep `.env`: it holds the master key, and stored credentials cannot be decrypted without it.
 
 ## Installation
 
 <details open>
 <summary><b>Docker (GHCR)</b></summary>
 
-Shortened from [`docker-compose.ghcr.yml`](docker-compose.ghcr.yml); the full file adds SMTP, OAuth, hardening options and a pinned Postgres digest. Secrets come from `.env`:
+Shortened from [`docker-compose.ghcr.yml`](docker-compose.ghcr.yml); the full file adds SMTP, OAuth, hardening options and a pinned Postgres digest. Secrets come from `.env`.
 
 ```yaml
 services:
   gitduppy:
-    image: ghcr.io/arumes31/gitduppy:latest   # pin a version tag in production
+    image: ghcr.io/arumes31/gitduppy:latest   # pin a dev-<short sha> tag in production
     ports:
       - "7659:8080"                           # host:container
     environment:
@@ -97,21 +103,20 @@ services:
     depends_on:
       postgres:
         condition: service_healthy            # wait until Postgres accepts connections
-    healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/api/v1/health"]
-      interval: 30s
-    restart: unless-stopped
+    restart: unless-stopped                   # the image has its own health check
 
   postgres:
-    image: postgres:16-alpine
+    image: pgautoupgrade/pgautoupgrade:18-alpine   # Postgres 18; upgrades older data in place
     environment:
       - POSTGRES_DB=gitduppy
       - POSTGRES_USER=gitduppy
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-gitduppy}
+      - PGDATA=/var/lib/postgresql/data       # keeps the database on the volume below
     volumes:
       - ./data/postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U gitduppy -d gitduppy"]
+      test: ["CMD-SHELL", "test ! -f \"$$PGDATA/upgrade_in_progress.lock\" && pg_isready -h 127.0.0.1 -U gitduppy -d gitduppy"]
+      start_period: 15m                       # time for a one-time major upgrade
       interval: 10s
     restart: unless-stopped
 ```
@@ -119,27 +124,26 @@ services:
 To use an existing Postgres server, run the image alone:
 
 ```bash
+openssl rand -hex 32 > gitduppy.key    # master key: create it once and keep it
 docker run -d --name gitduppy -p 7659:8080 --restart unless-stopped \
   -e GITMIRRORS_DATABASE_HOST=db.example.internal -e GITMIRRORS_DATABASE_NAME=gitduppy \
   -e GITMIRRORS_DATABASE_USER=gitduppy -e GITMIRRORS_DATABASE_PASSWORD=change-me \
-  -e GITMIRRORS_SECURITY_MASTER_KEY="$(openssl rand -hex 32)" \
+  -e GITMIRRORS_SECURITY_MASTER_KEY="$(cat gitduppy.key)" \
+  -e GITMIRRORS_BOOTSTRAP_ADMIN_PASSWORD=change-me-too \
   -v gitduppy-storage:/app/storage ghcr.io/arumes31/gitduppy:latest
 ```
-
-Keep the master key: stored credentials cannot be decrypted with a different one.
 
 **Tags** published by [`docker-build.yml`](.github/workflows/docker-build.yml):
 
 | Tag | Source |
 | :--- | :--- |
-| `latest`, `dev`, `main` | Every push to `main` |
-| `X.Y.Z`, `X.Y` | Git tags `vX.Y.Z` |
-| `prod` | Version tags and published releases |
-| `dev-<short sha>`, `<full sha>` | Every build |
+| `latest`, `edge`, `dev`, `main` | Newest build of `main` |
+| `dev-<short sha>`, `sha-<full sha>` | One commit; use these to pin a build |
+| `X.Y.Z`, `X.Y`, `prod` | Version tags `vX.Y.Z`; none are published yet |
 
-**Architectures:** `linux/amd64`, `linux/arm64`.
+**Architectures:** `linux/amd64`, `linux/arm64`. Every image includes an SBOM and build provenance.
 
-**Update:** back up `./data` (repos, keys, backups and Postgres) first, then run:
+**Update:** back up `./data` first and store the master key separately from that backup. Then run:
 
 ```bash
 docker compose -f docker-compose.ghcr.yml pull && docker compose -f docker-compose.ghcr.yml up -d
@@ -161,18 +165,19 @@ Needs Go (version in [`go.mod`](go.mod)), Git and a Postgres database.
 
 ```bash
 make build                       # writes bin/gitduppy
-export GITMIRRORS_SECURITY_MASTER_KEY="$(openssl rand -hex 32)"
-./bin/gitduppy
+export GITMIRRORS_SECURITY_MASTER_KEY="$(openssl rand -hex 32)"    # keep this value
+export GITMIRRORS_BOOTSTRAP_ADMIN_PASSWORD=change-me-too
+export GITMIRRORS_DATABASE_PASSWORD=change-me GITMIRRORS_STORAGE_BASE_PATH="$PWD/data/repos"
+./bin/gitduppy                   # run it from the repository root
 ```
 
-`make help` lists the test, lint and Docker targets. Prebuilt binaries are attached to each [release][releases-link].
+`make help` lists the test, lint and Docker targets. No prebuilt binaries are published yet.
 </details>
 
 <details>
-<summary><b>Production with Caddy</b></summary>
+<summary><b>Production behind a reverse proxy</b></summary>
 
-[`docker-compose.prod.yml`](docker-compose.prod.yml) builds the image with a read-only root filesystem and a [Caddy](deployments/caddy/Caddyfile) reverse proxy. Set `SERVER_BASE_URL` to your public URL and `TRUSTED_PROXIES` to the proxy address.
-
+[`docker-compose.prod.yml`](docker-compose.prod.yml) builds the image locally, runs it with a read-only root filesystem and publishes plain HTTP on port 7659. It does not include a proxy or TLS: run your own in front. The [Caddyfile](deployments/caddy/Caddyfile) is a starting point that forwards to `gitduppy:8080` on the same Docker network. Set `SERVER_BASE_URL` to your public `https://` URL and `TRUSTED_PROXIES` to the proxy address.
 </details>
 
 ## Configuration
@@ -182,39 +187,36 @@ Settings come from `config.yaml` (see [`config.example.yaml`](config.example.yam
 | Variable | Default | Required | Description |
 | :--- | :--- | :---: | :--- |
 | `GITMIRRORS_SECURITY_MASTER_KEY` | none | Yes | AES-256 key for stored credentials: 32 characters or 64 hex characters |
-| `GITMIRRORS_DATABASE_HOST` | `localhost` | Yes | Postgres host |
-| `GITMIRRORS_DATABASE_PORT` | `5432` | No | Postgres port |
-| `GITMIRRORS_DATABASE_NAME` | `gitmirrors` | No | Database name |
-| `GITMIRRORS_DATABASE_USER` | `gitmirrors` | No | Database user |
-| `GITMIRRORS_DATABASE_PASSWORD` | empty | Yes | Database password |
+| `GITMIRRORS_DATABASE_HOST`, `GITMIRRORS_DATABASE_PORT` | `localhost`, `5432` | No | Postgres address |
+| `GITMIRRORS_DATABASE_NAME`, `GITMIRRORS_DATABASE_USER` | `gitmirrors` | No | Database name and user |
+| `GITMIRRORS_DATABASE_PASSWORD` | empty | Usually | Database password |
 | `GITMIRRORS_SERVER_PORT` | `8080` | No | Listen port |
-| `GITMIRRORS_SERVER_BASE_URL` | `http://localhost:8080` | No | Public URL; used for CSRF origin checks |
+| `GITMIRRORS_SERVER_BASE_URL` | `http://localhost:8080` | No | Public URL for CSRF checks and email links; `https://` also makes cookies `Secure` |
 | `GITMIRRORS_SERVER_TRUSTED_PROXIES` | empty | No | Comma-separated proxy IPs/CIDRs whose `X-Forwarded-For` is trusted |
-| `GITMIRRORS_SECURITY_SESSION_SECRET` | empty | No | 32 characters; reserved |
-| `GITMIRRORS_SECURITY_CSRF_KEY` | empty | No | 32 characters; reserved |
+| `GITMIRRORS_SECURITY_SESSION_SECRET`, `GITMIRRORS_SECURITY_CSRF_KEY` | empty | No | Reserved; the compose files still require a value |
 | `GITMIRRORS_SECURITY_ALLOW_INSECURE_MASTER_KEY` | `false` | No | Start with a weak or placeholder key while you rotate it |
+| `GITMIRRORS_SECURITY_ALLOW_PRIVATE_NETWORK_TARGETS` | `false` | No | Let webhooks reach private addresses, and clones reach loopback |
 | `GITMIRRORS_BOOTSTRAP_ADMIN_PASSWORD` | empty | No | Initial `admin` password; random if unset |
 | `GITMIRRORS_BOOTSTRAP_SHOW_PASSWORD` | `false` | No | Print the generated admin password once |
 | `GITMIRRORS_WORKER_MAX_CONCURRENT` | `3` | No | Parallel clone and sync jobs |
 | `GITMIRRORS_WORKER_CLONE_TIMEOUT` | `3600` | No | Clone timeout in seconds |
 | `GITMIRRORS_MONITORING_METRICS_ENABLED` | `true` | No | Expose Prometheus metrics at `/metrics` |
-| `GITMIRRORS_EMAIL_SMTP_HOST` | empty | No | SMTP server for notifications |
-| `GITMIRRORS_OAUTH_GITHUB_CLIENT_ID` / `_SECRET` | empty | No | GitHub sign-in (also `GITLAB`, `GOOGLE`) |
+| `GITMIRRORS_EMAIL_ENABLED` | `false` | No | Email admins when a sync fails; also set `GITMIRRORS_EMAIL_SMTP_HOST` |
+| `GITMIRRORS_OAUTH_GITHUB_CLIENT_ID`, `GITMIRRORS_OAUTH_GITHUB_CLIENT_SECRET` | empty | No | GitHub sign-in (also `GITLAB`, `GOOGLE`); callback path `/api/v1/oauth/github/callback` |
 | `GITMIRRORS_OAUTH_ALLOWED_EMAIL_DOMAINS` | empty | No | Domains allowed to self-register; empty allows any |
 | `GITMIRRORS_OAUTH_AUTO_ACTIVATE` | `false` | No | Activate new OAuth accounts without an admin |
 
-The compose files read shorter names from `.env` (`ENCRYPTION_KEY`, `TRUSTED_PROXIES`, `SMTP_*`, `OAUTH2_*`); see [`.env.example`](.env.example).
+The compose files read shorter names from `.env` (`ENCRYPTION_KEY`, `TRUSTED_PROXIES`, `SMTP_*`, `OAUTH2_*`); see [`.env.example`](.env.example). They do not pass `EMAIL_ENABLED`: set `email.enabled` in `config.yaml`.
 
 ## Documentation
 
-- [`config.example.yaml`](config.example.yaml): every configuration key with comments.
-- [`examples/postman-collection.json`](examples/postman-collection.json): REST API requests under `/api/v1/`.
-- [`deployments/caddy/Caddyfile`](deployments/caddy/Caddyfile): reverse proxy setup.
-- [`CHANGELOG.md`](CHANGELOG.md): release notes.
+- [`config.example.yaml`](config.example.yaml): commented configuration file.
+- [`examples/postman-collection.json`](examples/postman-collection.json): sample REST API requests under `/api/v1/`.
+- [`deployments/caddy/Caddyfile`](deployments/caddy/Caddyfile): example reverse proxy configuration.
 
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow. Look for [good first issues][gfi-link] to start.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and the [Code of Conduct](CODE_OF_CONDUCT.md). [Good first issues][gfi-link] are labeled when available.
 
 <a href="https://github.com/arumes31/gitduppy/graphs/contributors"><img src="https://contrib.rocks/image?repo=arumes31/gitduppy" alt="Contributors"></a>
 
@@ -234,10 +236,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow. Look for [good first i
 
 GitDuppy is released under the [MIT License](LICENSE).
 
-<p align="right"><a href="#readme-top">Back to top</a></p>
-
-[release-shield]: https://img.shields.io/github/v/release/arumes31/gitduppy?style=flat-square&labelColor=black&logo=github
-[releases-link]: https://github.com/arumes31/gitduppy/releases
+[go-shield]: https://img.shields.io/github/go-mod/go-version/arumes31/gitduppy?style=flat-square&labelColor=black&logo=go&logoColor=white
 [ci-shield]: https://img.shields.io/github/actions/workflow/status/arumes31/gitduppy/build.yml?branch=main&style=flat-square&labelColor=black&logo=githubactions&label=CI
 [ci-link]: https://github.com/arumes31/gitduppy/actions/workflows/build.yml
 [license-shield]: https://img.shields.io/github/license/arumes31/gitduppy?style=flat-square&labelColor=black&logo=opensourceinitiative
@@ -245,6 +244,6 @@ GitDuppy is released under the [MIT License](LICENSE).
 [ghcr-shield]: https://img.shields.io/badge/ghcr.io-gitduppy-blue?style=flat-square&labelColor=black&logo=docker
 [ghcr-link]: https://github.com/arumes31/gitduppy/pkgs/container/gitduppy
 [stars-shield]: https://img.shields.io/github/stars/arumes31/gitduppy?style=flat-square&labelColor=black&logo=github
-[stars-link]: https://github.com/arumes31/gitduppy/stargazers
+[stars-link]: https://github.com/arumes31/gitduppy
 [gfi-link]: https://github.com/arumes31/gitduppy/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22
 [issues-link]: https://github.com/arumes31/gitduppy/issues
