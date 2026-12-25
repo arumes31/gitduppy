@@ -44,8 +44,9 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Request bodies are limited to 1 MB.
 - **Webhooks** only receive events from, and trigger syncs of, repositories their
   owner may modify. A webhook secret that cannot be encrypted is refused.
-- **Git and LFS traffic** goes through an egress proxy that enforces the SSRF
-  rules, and credentials are sent only to the repository's current URL.
+- **Git over HTTP(S) and LFS traffic** is checked against the SSRF rules when it
+  connects; `git://` and `ssh://` remotes only by a host lookup before the clone.
+  Credentials are sent only to the repository's current URL.
 - **OAuth**: sign-in state is single-use and bound to the browser session, an
   account linked to one provider is never re-linked by a matching email, and
   GitLab emails must be confirmed.

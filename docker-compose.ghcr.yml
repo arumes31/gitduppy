@@ -1,6 +1,7 @@
 # Runs the published image; no build needed. Before the first start:
 #   cp config.example.yaml config.yaml
-#   cp .env.example .env    # then set ENCRYPTION_KEY, SESSION_SECRET and CSRF_KEY
+#   cp .env.example .env    # then set ENCRYPTION_KEY, SESSION_SECRET, CSRF_KEY
+#                           # and BOOTSTRAP_ADMIN_PASSWORD
 #   docker compose -f docker-compose.ghcr.yml up -d
 # The web UI is then on http://localhost:7659. All data lives in ./data.
 

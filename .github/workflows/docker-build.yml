@@ -116,8 +116,9 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          # `latest` stays on main: the compose files use it, and moving it to version
-          # tags only would silently stop updates for existing installs.
+          # `latest` is also set on main: the compose files use it, and moving it to
+          # version tags only would silently stop updates for existing installs. The
+          # semver rules set it for release tags (not pre-releases) by default.
           tags: |
             type=ref,event=branch
             type=semver,pattern={{version}}
@@ -127,7 +128,7 @@ jobs:
             type=raw,value=latest,enable={{is_default_branch}}
             type=raw,value=edge,enable={{is_default_branch}}
             type=raw,value=dev,enable={{is_default_branch}}
-            type=raw,value=prod,enable=${{ github.ref_type == 'tag' }}
+            type=raw,value=prod,enable=${{ github.ref_type == 'tag' && !contains(github.ref_name, '-') }}
 
       # Same build args as the scan job, so the amd64 layers are the scanned ones.
       - name: Build and push Docker image

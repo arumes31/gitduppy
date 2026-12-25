@@ -139,7 +139,7 @@ docker run -d --name gitduppy -p 7659:8080 --restart unless-stopped \
 | :--- | :--- |
 | `latest`, `edge`, `dev`, `main` | Newest build of `main` |
 | `dev-<short sha>`, `sha-<full sha>` | One commit; use these to pin a build |
-| `X.Y.Z`, `X.Y`, `prod` | Version tags `vX.Y.Z`; none are published yet |
+| `X.Y.Z`, `X.Y`, `prod` | Version tags `vX.Y.Z`, which also move `latest`; none are published yet |
 
 **Architectures:** `linux/amd64`, `linux/arm64`. Every image includes an SBOM and build provenance.
 

@@ -279,7 +279,7 @@ func (h *DashboardHandler) StreamDashboardLogs(c *gin.Context) {
 	// the connection on its own.
 	ctx, cancel := context.WithCancel(c.Request.Context())
 	defer cancel()
-	// Clients never send data on this stream; keep a hostile peer from buffering a huge frame.
+	// Clients only send small keep-alive pings; keep a hostile peer from buffering a huge frame.
 	ws.SetReadLimit(4096)
 	go func() {
 		for {
