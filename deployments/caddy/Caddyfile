@@ -11,6 +11,8 @@
     reverse_proxy gitduppy:8080
     
     # Metrics are unauthenticated: scrape gitduppy:8080 on the internal network.
+    # Keep this path equal to monitoring.metrics_path. The compose files also publish
+    # the app on host port 7659: change that to 127.0.0.1:7659:8080 behind Caddy.
     respond /metrics 404
     
     # TLS configuration
