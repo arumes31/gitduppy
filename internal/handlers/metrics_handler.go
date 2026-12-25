@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"database/sql"
-	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gitduppy/gitduppy/internal/database"
@@ -63,26 +62,4 @@ func (h *MetricsHandler) GetMetrics(c *gin.Context) {
 		EnableOpenMetrics: true,
 	})
 	handler.ServeHTTP(c.Writer, c.Request)
-}
-
-// GetGitServerHealth handles GET /api/v1/health/git-servers.
-func (h *MetricsHandler) GetGitServerHealth(c *gin.Context) {
-	// This endpoint provides health status of configured git servers
-	// In a full implementation, this would check connectivity to GitHub, GitLab, etc.
-	c.JSON(http.StatusOK, gin.H{
-		"servers": gin.H{
-			"github": gin.H{
-				"status":    "unknown",
-				"reachable": false,
-			},
-			"gitlab": gin.H{
-				"status":    "unknown",
-				"reachable": false,
-			},
-			"bitbucket": gin.H{
-				"status":    "unknown",
-				"reachable": false,
-			},
-		},
-	})
 }
