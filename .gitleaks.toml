@@ -1,3 +1,7 @@
+# Keep the built-in rules (GitHub, Slack, AWS, ... tokens); the rules below add to them.
+[extend]
+  useDefault = true
+
 [[rules]]
   id = "gitduppy-api-key"
   description = "GitDuppy API Key"
