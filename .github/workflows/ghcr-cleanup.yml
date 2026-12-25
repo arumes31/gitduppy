@@ -21,6 +21,7 @@ jobs:
       packages: write
     steps:
       - name: Review unreferenced OCI manifests
+        # Only untagged versions are candidates, so edge, latest and semver tags stay.
         # Verified v3.1.0 protects architecture and attestation children of kept
         # tagged indexes and clears deletion candidates on incomplete lookups.
         uses: docker://ghcr.io/snok/container-retention-policy@sha256:884037f146d6ef574b61fbcc59bef490f887322e6b9dc2eefcf364cb4e9b4112

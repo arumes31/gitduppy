@@ -1,8 +1,13 @@
-.git
-data/
-tmp/
-gitduppy.exe
-gitduppy.exe~
-bin/
-graphify-out/
-*.log
+# Allowlist: only what the Dockerfile copies reaches the build, so a local .env,
+# config.yaml, data/ or worktree can never end up in a layer. Add new source
+# directories here.
+*
+!go.mod
+!go.sum
+!cmd
+!internal
+!pkg
+!static
+!docker-entrypoint.sh
+# Test-only changes do not need a new image build.
+**/*_test.go

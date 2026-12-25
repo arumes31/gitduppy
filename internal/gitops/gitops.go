@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -532,32 +531,6 @@ func lfsConfigArgs(remoteURL string) []string {
 	return []string{"-c", "lfs.url=" + u.String()}
 }
 
-// PushRepository pushes changes to a repository.
-func (g *GitOperations) PushRepository(ctx context.Context, opts *CloneOptions) error {
-	repo, err := git.PlainOpen(opts.Path)
-	if err != nil {
-		return fmt.Errorf("failed to open repository: %w", err)
-	}
-
-	// Build push options. Push to the authorized URL explicitly rather than
-	// whatever origin currently says (see reconcileOriginURL).
-	pushOpts := &git.PushOptions{
-		RemoteURL: opts.URL,
-		Progress:  opts.Progress,
-	}
-
-	auth, err := g.buildAuth(opts)
-	if err != nil {
-		return err
-	}
-	if auth != nil {
-		pushOpts.Auth = auth
-	}
-
-	// Perform push
-	return repo.PushContext(ctx, pushOpts)
-}
-
 // buildAuth builds authentication for git operations.
 func (g *GitOperations) buildAuth(opts *CloneOptions) (transport.AuthMethod, error) {
 	// SSH key authentication
@@ -613,27 +586,6 @@ func (g *GitOperations) GetRepoStatus(_ context.Context, path string) (bool, err
 		return false, err
 	}
 	return true, nil
-}
-
-// ValidateRepoURL validates a git repository URL.
-func (g *GitOperations) ValidateRepoURL(_ context.Context, url string) bool {
-	url = strings.TrimSpace(url)
-
-	// Check SSH format: git@github.com:user/repo.git
-	sshPattern := regexp.MustCompile(`^git@[\w.-]+:[\w.-]+\/[\w.-]+\.git$`)
-	if sshPattern.MatchString(url) {
-		return true
-	}
-
-	// Check HTTP/HTTPS format
-	httpPattern := regexp.MustCompile(`^https?://[\w.-]+(:\d+)?[\/\w.-]+\.git$`)
-	if httpPattern.MatchString(url) {
-		return true
-	}
-
-	// Check git:// format
-	gitPattern := regexp.MustCompile(`^git://[\w.-]+[\/\w.-]+\.git$`)
-	return gitPattern.MatchString(url)
 }
 
 // GetRemoteURL gets the remote URL of a repository.

@@ -4,10 +4,17 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # One PR for all minor and patch updates; majors stay separate for review.
+    groups:
+      actions-minor-patch:
+        update-types: ["minor", "patch"]
   - package-ecosystem: "gomod"
     directory: "/"
     schedule:
       interval: "weekly"
+    groups:
+      go-minor-patch:
+        update-types: ["minor", "patch"]
   - package-ecosystem: "docker"
     directory: "/"
     schedule:

@@ -5,22 +5,26 @@ development environment running and the expectations for contributions.
 
 ## Development setup
 
-Prerequisites: Go 1.26+, Docker (for PostgreSQL), and `git`/`git-lfs`.
+Prerequisites: Go (version in [`go.mod`](go.mod)), Docker (for PostgreSQL), and `git`/`git-lfs`.
 
 ```bash
 # Start a local PostgreSQL
 docker run --rm -d --name gitduppy-pg -p 5433:5432 \
   -e POSTGRES_DB=gitduppy -e POSTGRES_USER=gitduppy -e POSTGRES_PASSWORD=gitduppy \
-  postgres:16-alpine
+  postgres:18-alpine
 
 # Point the app at it and run
 export GITMIRRORS_DATABASE_HOST=localhost
 export GITMIRRORS_DATABASE_PORT=5433
-export GITMIRRORS_SECURITY_MASTER_KEY=$(openssl rand -hex 16)
-export GITMIRRORS_SECURITY_SESSION_SECRET=$(openssl rand -hex 16)
-export GITMIRRORS_SECURITY_CSRF_KEY=$(openssl rand -hex 16)
+export GITMIRRORS_DATABASE_NAME=gitduppy GITMIRRORS_DATABASE_USER=gitduppy
+export GITMIRRORS_DATABASE_PASSWORD=gitduppy
+export GITMIRRORS_STORAGE_BASE_PATH="$PWD/data/repos"
+export GITMIRRORS_SECURITY_MASTER_KEY=$(openssl rand -hex 32)
+export GITMIRRORS_BOOTSTRAP_ADMIN_PASSWORD=change-me-too
 go run ./cmd/server
 ```
+
+Open <http://localhost:8080> and sign in as `admin@gitmirrors.local`.
 
 ## Workflow
 
@@ -35,8 +39,17 @@ go run ./cmd/server
 ```bash
 go build ./...
 go vet ./...
-go test ./...            # DB-backed tests skip automatically without a database
+go test ./...            # DB-backed tests skip unless GITDUPPY_TEST_DSN is set
 go test -race ./...      # for anything touching concurrency
+```
+
+To include the DB-backed tests, create a scratch database and run one package at
+a time:
+
+```bash
+docker exec gitduppy-pg createdb -U gitduppy gitduppy_test
+export GITDUPPY_TEST_DSN="postgres://gitduppy:gitduppy@localhost:5433/gitduppy_test?sslmode=disable"
+go test -p 1 ./...
 ```
 
 If you have the linters installed, please also run:

@@ -6,9 +6,9 @@ If you discover a security vulnerability in GitDuppy, please report it privately
 so it can be fixed before public disclosure.
 
 - **Do not** open a public GitHub issue for security problems.
-- Email the maintainers with details, or use GitHub's private
-  ["Report a vulnerability"](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability)
-  advisory flow on this repository.
+- Use GitHub's private
+  [Report a vulnerability](https://github.com/arumes31/gitduppy/security/advisories/new)
+  form for this repository.
 - Include a description, reproduction steps, affected version/commit, and the
   potential impact.
 
@@ -17,8 +17,8 @@ as we investigate and remediate.
 
 ## Supported versions
 
-Security fixes are applied to the latest released version and `main`. Older
-versions are not maintained.
+Security fixes are applied to `main` and the `latest` container image. Older
+builds are not maintained.
 
 ## Handling of secrets
 
@@ -34,8 +34,10 @@ GitDuppy is designed to keep sensitive material protected:
 ## Hardening recommendations
 
 - Run behind TLS (directly or via the provided Caddy reverse proxy).
-- Provide strong, unique values for `GITMIRRORS_SECURITY_MASTER_KEY`,
-  `GITMIRRORS_SECURITY_SESSION_SECRET`, and `GITMIRRORS_SECURITY_CSRF_KEY`.
+- Provide a strong, unique `GITMIRRORS_SECURITY_MASTER_KEY` and store it
+  separately from your backups.
+- Give accounts only to people who may read every mirror: any signed-in user can
+  browse all of them, including private repositories imported from GitHub.
 - Supply `GITMIRRORS_BOOTSTRAP_ADMIN_PASSWORD` and change it immediately after
   first login.
 - Restrict network exposure of the PostgreSQL instance.

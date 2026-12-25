@@ -7,24 +7,6 @@ import (
 	"testing"
 )
 
-func TestValidateRepoURL(t *testing.T) {
-	g := NewGitOperations("/tmp")
-	cases := map[string]bool{
-		"https://github.com/user/repo.git": true,
-		"http://host/a/b.git":              true,
-		"git@github.com:user/repo.git":     true,
-		"git://host/user/repo.git":         true,
-		"not-a-url":                        false,
-		"https://github.com/user/repo":     false,
-		"":                                 false,
-	}
-	for in, want := range cases {
-		if got := g.ValidateRepoURL(context.Background(), in); got != want {
-			t.Errorf("ValidateRepoURL(%q)=%v want %v", in, got, want)
-		}
-	}
-}
-
 func TestGetGitExecutable(t *testing.T) {
 	if GetGitExecutable() == "" {
 		t.Error("expected a git executable path")

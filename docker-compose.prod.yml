@@ -1,4 +1,6 @@
-# The top-level `version` key is obsolete under the Compose Spec and is omitted.
+# Builds the image from this checkout and runs it with a read-only root filesystem.
+# It serves plain HTTP: put your own TLS reverse proxy in front and set
+# SERVER_BASE_URL and TRUSTED_PROXIES in .env (see .env.example).
 
 services:
   gitduppy:
@@ -14,7 +16,7 @@ services:
       - GITMIRRORS_DATABASE_SSLMODE=disable
       - GITMIRRORS_SERVER_PORT=${SERVER_PORT:-8080}
       - GITMIRRORS_SERVER_HOST=${SERVER_HOST:-0.0.0.0}
-      - GITMIRRORS_SERVER_BASE_URL=${SERVER_BASE_URL:-http://localhost:8080}
+      - GITMIRRORS_SERVER_BASE_URL=${SERVER_BASE_URL:-http://localhost:7659}
       # Comma-separated reverse-proxy IPs/CIDRs whose X-Forwarded-For is trusted
       # (rate limiting and audit-log client IPs). Empty trusts no proxy.
       - GITMIRRORS_SERVER_TRUSTED_PROXIES=${TRUSTED_PROXIES:-}
@@ -23,9 +25,18 @@ services:
       # them unless OAUTH_AUTO_ACTIVATE=true.
       - GITMIRRORS_OAUTH_ALLOWED_EMAIL_DOMAINS=${OAUTH_ALLOWED_EMAIL_DOMAINS:-}
       - GITMIRRORS_OAUTH_AUTO_ACTIVATE=${OAUTH_AUTO_ACTIVATE:-false}
-      - GITMIRRORS_SECURITY_MASTER_KEY=${ENCRYPTION_KEY:?ENCRYPTION_KEY is required}
+      # Encrypts stored repository credentials. There is deliberately no
+      # default: generate one with `openssl rand -hex 32` and put it in .env.
+      - GITMIRRORS_SECURITY_MASTER_KEY=${ENCRYPTION_KEY:?ENCRYPTION_KEY is required (openssl rand -hex 32)}
       - GITMIRRORS_SECURITY_SESSION_SECRET=${SESSION_SECRET:?SESSION_SECRET is required}
       - GITMIRRORS_SECURITY_CSRF_KEY=${CSRF_KEY:?CSRF_KEY is required}
+      # Initial admin password, used only when the first start creates `admin`.
+      # If unset, a random one is generated and printed only when
+      # BOOTSTRAP_SHOW_PASSWORD=true.
+      - GITMIRRORS_BOOTSTRAP_ADMIN_PASSWORD=${BOOTSTRAP_ADMIN_PASSWORD:-}
+      - GITMIRRORS_BOOTSTRAP_SHOW_PASSWORD=${BOOTSTRAP_SHOW_PASSWORD:-false}
+      # Email is off until this is true. Empty keeps email.enabled from config.yaml.
+      - GITMIRRORS_EMAIL_ENABLED=${EMAIL_ENABLED:-}
       - GITMIRRORS_EMAIL_SMTP_HOST=${SMTP_HOST:-}
       - GITMIRRORS_EMAIL_SMTP_PORT=${SMTP_PORT:-587}
       - GITMIRRORS_EMAIL_SMTP_USER=${SMTP_USERNAME:-}
@@ -70,7 +81,9 @@ services:
       postgres:
         condition: service_healthy
     healthcheck:
-      test: [ "CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/api/v1/health" ]
+      # Probe readiness (returns 503 when the DB is unreachable) rather than the
+      # informational /health endpoint, which always returns 200.
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/api/v1/health/ready"]
       interval: 30s
       timeout: 3s
       retries: 3
@@ -96,15 +109,12 @@ services:
       # start_period covers a one-time major upgrade of a large data dir.
       start_period: 15m
       interval: 10s
-      timeout: 5s
-      retries: 5
+      timeout: 10s
+      retries: 30
     restart: unless-stopped
     networks:
       - gitduppy-network
 
-
 networks:
   gitduppy-network:
     driver: bridge
-
-

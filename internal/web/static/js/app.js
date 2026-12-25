@@ -1916,7 +1916,7 @@ if (repoBrowser) {
         list.innerHTML = '<div class="text-muted text-center py-4"><i data-lucide="loader" class="spin"></i> Loading commits...</div>';
         lucide.createIcons();
         try {
-            const data = await apiCall(`/api/v1/repositories/${REPO_ID}/commits?ref=${currentRef}&limit=30`);
+            const data = await apiCall(`/api/v1/repositories/${REPO_ID}/commits?ref=${encodeURIComponent(currentRef)}&limit=30`);
             const commits = data.data || [];
             commitsLoaded = true;
             if (!commits.length) {
@@ -1926,14 +1926,14 @@ if (repoBrowser) {
             list.innerHTML = commits.map(c => `
                 <div class="commit-list-item">
                     <div class="cli-left">
-                        <div class="cli-msg" onclick="window.location.href='/repos/${REPO_ID}/commit/${c.sha}'">${escHtml(c.message)}</div>
+                        <div class="cli-msg" onclick="window.location.href='/repos/${encodeURIComponent(REPO_ID)}/commit/${encodeURIComponent(c.sha)}'">${escHtml(c.message)}</div>
                         <div class="cli-meta">
                             <span>${escHtml(c.author)}</span>
                             <span>${timeAgo(new Date(c.date))}</span>
                         </div>
                     </div>
                     <div class="cli-right">
-                        <span class="commit-sha" onclick="window.location.href='/repos/${REPO_ID}/commit/${c.sha}'">${c.short_sha}</span>
+                        <span class="commit-sha" onclick="window.location.href='/repos/${encodeURIComponent(REPO_ID)}/commit/${encodeURIComponent(c.sha)}'">${c.short_sha}</span>
                     </div>
                 </div>`).join('');
         } catch (e) {

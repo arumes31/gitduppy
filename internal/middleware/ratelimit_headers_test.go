@@ -3,6 +3,7 @@ package middleware
 import (
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -47,31 +48,43 @@ func TestRateLimitHeadersOnAllow(t *testing.T) {
 	}
 }
 
-// TestRateLimitHeadersOn429 checks that an exhausted bucket returns 429 with a
-// Retry-After and the tier limit, and no negative/empty backoff.
+// TestRateLimitHeadersOn429 checks that requests within the burst pass and that an
+// exhausted bucket then returns 429 with a Retry-After and the tier limit, and no
+// negative/empty backoff.
 func TestRateLimitHeadersOn429(t *testing.T) {
-	// Burst of 1 with a slow refill: the first request drains the bucket, the
-	// second is rejected.
-	rl := NewRateLimiter(RateBudget{RPS: 0.001, Burst: 1}, RateBudget{})
-	defer rl.Stop()
-	r := newTestEngine(rl)
+	cases := []struct {
+		name   string
+		budget RateBudget
+	}{
+		{"slow refill", RateBudget{RPS: 0.001, Burst: 1}},
+		{"no refill", RateBudget{RPS: 0, Burst: 2}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rl := NewRateLimiter(tc.budget, RateBudget{})
+			defer rl.Stop()
+			r := newTestEngine(rl)
 
-	if w := doGet(r); w.Code != http.StatusOK {
-		t.Fatalf("first request status = %d, want 200", w.Code)
-	}
+			for i := range tc.budget.Burst {
+				if w := doGet(r); w.Code != http.StatusOK {
+					t.Fatalf("request %d within burst: status = %d, want 200", i+1, w.Code)
+				}
+			}
 
-	w := doGet(r)
-	if w.Code != http.StatusTooManyRequests {
-		t.Fatalf("second request status = %d, want 429", w.Code)
-	}
-	retry := w.Header().Get("Retry-After")
-	if retry == "" {
-		t.Fatal("429 response is missing Retry-After header")
-	}
-	if retry == "0" || retry[0] == '-' {
-		t.Errorf("Retry-After = %q, want a positive whole number of seconds", retry)
-	}
-	if got := w.Header().Get("X-RateLimit-Limit"); got != "1" {
-		t.Errorf("X-RateLimit-Limit = %q, want %q", got, "1")
+			w := doGet(r)
+			if w.Code != http.StatusTooManyRequests {
+				t.Fatalf("request over burst: status = %d, want 429", w.Code)
+			}
+			retry := w.Header().Get("Retry-After")
+			if retry == "" {
+				t.Fatal("429 response is missing Retry-After header")
+			}
+			if retry == "0" || retry[0] == '-' {
+				t.Errorf("Retry-After = %q, want a positive whole number of seconds", retry)
+			}
+			if got, want := w.Header().Get("X-RateLimit-Limit"), strconv.Itoa(tc.budget.Burst); got != want {
+				t.Errorf("X-RateLimit-Limit = %q, want %q", got, want)
+			}
+		})
 	}
 }

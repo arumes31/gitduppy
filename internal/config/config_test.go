@@ -25,6 +25,15 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Server.ReadTimeout != 30*time.Second {
 		t.Errorf("default read_timeout = %v, want 30s", cfg.Server.ReadTimeout)
 	}
+	if cfg.Security.PasswordMinLength != 8 {
+		t.Errorf("default password_min_length = %d, want 8", cfg.Security.PasswordMinLength)
+	}
+	if cfg.Logging.AuditRetentionDays != 90 {
+		t.Errorf("default audit_retention_days = %d, want 90", cfg.Logging.AuditRetentionDays)
+	}
+	if cfg.Email.AllowInsecure {
+		t.Error("email.allow_insecure must default to false")
+	}
 }
 
 // TestEnvBindingForKeysWithoutDefaults is the regression test for the viper
@@ -105,22 +114,6 @@ func writeConfig(t *testing.T, body string) string {
 		t.Fatal(err)
 	}
 	return path
-}
-
-func TestSecurityDefaults(t *testing.T) {
-	cfg, err := Load()
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	if cfg.Security.PasswordMinLength != 8 {
-		t.Errorf("default password_min_length = %d, want 8", cfg.Security.PasswordMinLength)
-	}
-	if cfg.Logging.AuditRetentionDays != 90 {
-		t.Errorf("default audit_retention_days = %d, want 90", cfg.Logging.AuditRetentionDays)
-	}
-	if cfg.Email.AllowInsecure {
-		t.Error("email.allow_insecure must default to false")
-	}
 }
 
 func TestLoadPolicyAndRetentionFromFile(t *testing.T) {

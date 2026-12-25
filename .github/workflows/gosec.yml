@@ -38,7 +38,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
           cache-dependency-path: |
@@ -49,7 +49,7 @@ jobs:
         run: go mod download
 
       - name: Run gosec
-        uses: securego/gosec@6c70f4080af78ff259d58e42f1793c3db67900a3 # Go 1.27.2 support
+        uses: securego/gosec@3e309094c05c469c5b2b2c6c07a8514f24a639f0 # v2.31.0
         env:
           # The action image bundles an older Go with GOTOOLCHAIN=local; let it fetch the go.mod toolchain.
           GOTOOLCHAIN: auto

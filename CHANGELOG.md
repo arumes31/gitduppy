@@ -9,7 +9,8 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Security
 - **Repository storage paths** can no longer be changed through the API
   (`storage_path` is ignored on update), and every delete, restore, purge, clone
-  and browse operation refuses paths outside `<base_path>/shards/`.
+  and browse operation refuses paths outside `<base_path>/shards/`. The
+  misleading `storage_path` request field was removed.
 - **Repository permissions**: mutating repository, tag and clone-job routes are
   limited to the repository's creator or an admin. Changing a repository URL to a
   different host requires re-entering its credentials.
@@ -32,10 +33,43 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Login lockout** is tracked per account and client IP, so the `admin`
   account can no longer be locked out by a third party.
 - **Inbound webhooks** without a secret reject deliveries.
+- **Clone URLs** with percent-encoded control characters in the path are
+  rejected; over `git://` an encoded CR/LF reached the socket decoded and could
+  inject commands into another service on the target host.
 - Auth exclusions match exact paths; container base images are pinned by digest
   and the app binary/templates are no longer owned by the runtime user.
+- **Container images** are scanned before publishing and carry a signed build
+  attestation. `edge` is a new tag for the newest build of `main`.
+- Repository pages accept only a valid repository ID and commit hash in the URL.
+- Request bodies are limited to 1 MB.
+- **Webhooks** only receive events from, and trigger syncs of, repositories their
+  owner may modify. A webhook secret that cannot be encrypted is refused.
+- **Git over HTTP(S) and LFS traffic** is checked against the SSRF rules when it
+  connects; `git://` and `ssh://` remotes only by a host lookup before the clone.
+  Credentials are sent only to the repository's current URL.
+- **OAuth**: sign-in state is single-use and bound to the browser session, an
+  account linked to one provider is never re-linked by a matching email, and
+  GitLab emails must be confirmed.
+- **Configuration export** contains only an allowlist of fields; the YAML export
+  no longer leaks secrets.
+- **Repository responses** no longer include the creator's account record.
+- **Last admin**: the last active admin can no longer be demoted, disabled or
+  deleted.
+- **SMTP** requires TLS unless `email.allow_insecure` is set.
 
 ### Fixed
+- **Ignored settings**: native TLS, the password policy, the auth rate limit and
+  audit-log retention now take effect; unknown configuration keys are reported at
+  startup.
+- **Topic sync** no longer fails on tags created by early versions.
+- **Permanent clone errors** (repository not found, authentication) back off for
+  24 hours and alert once instead of retrying every interval.
+- **Compose files** pass `EMAIL_ENABLED`, without which SMTP settings in `.env`
+  had no effect, and `docker-compose.prod.yml` passes the bootstrap admin
+  password. `SERVER_BASE_URL` defaults to the published port 7659.
+- **Example files**: OAuth callback URLs in `config.example.yaml` match the real
+  routes, the example Caddyfile loads in current Caddy 2 releases, and the Postman
+  collection matches the current API.
 - **Storage paths**: legacy repositories whose `StoragePath` predates the
   base-joined layout are normalized (and relocated on disk) at startup, and the
   companion `.wiki` mirror is moved alongside the main tree.
@@ -68,6 +102,8 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   indexes for repository search.
 
 ### Changed
+- **Postgres 18**: the compose files upgrade an existing Postgres 16 data
+  directory in place on first start. Back up `./data/postgres` before updating.
 - **Session cookies** are now `SameSite=Lax` and `Secure` over HTTPS.
 - **Webhook secrets** are encrypted at rest (AES-256-GCM), transparently
   readable for legacy plaintext values.
@@ -76,10 +112,6 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   are cached briefly; the storage-size walk is cached and runs off the request
   path.
 - **GitHub metadata fetches** share one connection-pooling HTTP client.
-
-### Security
-- Removed the ignored, misleading `storage_path` request field; the storage
-  location is derived server-side.
 
 ---
 

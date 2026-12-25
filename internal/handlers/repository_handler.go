@@ -622,6 +622,8 @@ func (h *RepositoryHandler) StreamRepositoryLogs(c *gin.Context) {
 	// notice the peer going away (ReadMessage erroring) and cancel.
 	ctx, cancel := context.WithCancel(c.Request.Context())
 	defer cancel()
+	// Clients never send data on this stream; keep a hostile peer from buffering a huge frame.
+	ws.SetReadLimit(4096)
 	go func() {
 		for {
 			if _, _, rerr := ws.ReadMessage(); rerr != nil {

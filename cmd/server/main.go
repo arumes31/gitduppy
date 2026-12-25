@@ -525,6 +525,7 @@ func setupRouter(
 
 	// Middleware - add panic recovery
 	router.Use(gin.Recovery())
+	router.Use(middleware.MaxBodySize(1 << 20))
 	router.Use(middleware.GinLogger())
 	router.Use(middleware.CORS(corsConfig))
 	router.Use(rateLimiter.Middleware())

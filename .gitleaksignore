@@ -1,0 +1,19 @@
+# Placeholders in early docs and UI hints, each checked by hand. One fingerprint per
+# finding, so a real secret in the same file is still reported.
+0adc15d57659b7a2328d944960270683c32d97e8:internal/web/templates/repos.html:private-ssh-key:112
+c24778ad7de781831e78ee21c5acfee1e62e9124:architecture.md:generic-api-key:920
+c24778ad7de781831e78ee21c5acfee1e62e9124:docs/api-reference.md:curl-auth-header:101
+c24778ad7de781831e78ee21c5acfee1e62e9124:docs/api-reference.md:curl-auth-header:118
+c24778ad7de781831e78ee21c5acfee1e62e9124:docs/api-reference.md:curl-auth-header:132
+c24778ad7de781831e78ee21c5acfee1e62e9124:docs/api-reference.md:curl-auth-header:151
+c24778ad7de781831e78ee21c5acfee1e62e9124:docs/api-reference.md:curl-auth-header:171
+c24778ad7de781831e78ee21c5acfee1e62e9124:docs/api-reference.md:curl-auth-header:187
+c24778ad7de781831e78ee21c5acfee1e62e9124:docs/api-reference.md:curl-auth-header:209
+c24778ad7de781831e78ee21c5acfee1e62e9124:docs/api-reference.md:curl-auth-header:44
+c24778ad7de781831e78ee21c5acfee1e62e9124:docs/api-reference.md:curl-auth-header:64
+c24778ad7de781831e78ee21c5acfee1e62e9124:docs/api-reference.md:curl-auth-header:76
+c24778ad7de781831e78ee21c5acfee1e62e9124:docs/api-reference.md:generic-api-key:21
+c24778ad7de781831e78ee21c5acfee1e62e9124:docs/api-reference.md:private-ssh-key:95
+c24778ad7de781831e78ee21c5acfee1e62e9124:docs/troubleshooting.md:curl-auth-header:167
+c24778ad7de781831e78ee21c5acfee1e62e9124:docs/troubleshooting.md:private-ssh-key:132
+c24778ad7de781831e78ee21c5acfee1e62e9124:examples/postman-collection.json:private-ssh-key:154

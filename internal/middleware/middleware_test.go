@@ -154,28 +154,6 @@ func TestRequireAdmin(t *testing.T) {
 	}
 }
 
-func TestRateLimiterAllowsThenBlocks(t *testing.T) {
-	rl := NewRateLimiter(RateBudget{RPS: 0, Burst: 2}, RateBudget{}) // burst 2, no refill
-	t.Cleanup(rl.Stop)
-	r := gin.New()
-	r.Use(rl.Middleware())
-	r.GET("/x", func(c *gin.Context) { c.Status(200) })
-
-	do := func() int {
-		w := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodGet, "/x", nil)
-		req.RemoteAddr = "10.0.0.1:1234"
-		r.ServeHTTP(w, req)
-		return w.Code
-	}
-	if do() != 200 || do() != 200 {
-		t.Fatal("first two requests within burst should pass")
-	}
-	if code := do(); code != http.StatusTooManyRequests {
-		t.Errorf("third request code=%d want 429", code)
-	}
-}
-
 func TestGetCurrentUser(t *testing.T) {
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	if _, ok := GetCurrentUser(c); ok {

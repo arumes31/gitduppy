@@ -25,6 +25,7 @@ func TestLFSConfigArgs(t *testing.T) {
 		"https://github.com/user/repo.git":         "lfs.url=https://github.com/user/repo.git/info/lfs",
 		"https://github.com/user/repo":             "lfs.url=https://github.com/user/repo.git/info/lfs",
 		"https://user:secret@git.example/a/b.git/": "lfs.url=https://git.example/a/b.git/info/lfs",
+		"git://host.example:9418/a/b.git":          "lfs.url=https://host.example/a/b.git/info/lfs",
 	}
 	for in, want := range cases {
 		args := lfsConfigArgs(in)

@@ -2,9 +2,7 @@
 
 # Compile natively on the build host for the target platform (no QEMU emulation
 # of the Go toolchain in multi-arch builds).
-FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868 AS builder
-ARG TARGETOS
-ARG TARGETARCH
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.25@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS builder
 
 WORKDIR /app
 
@@ -14,6 +12,9 @@ RUN go mod download
 
 COPY . .
 
+# Declared here, not earlier: both platforms then share one module download.
+ARG TARGETOS
+ARG TARGETARCH
 # Version metadata is injected at build time (docker build --build-arg ...).
 ARG VERSION=dev
 ARG BUILD_TIME=unknown
@@ -27,6 +28,10 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} go build \
 # git and git-lfs are required at runtime by the mirroring engine, so a
 # distroless/scratch base is not viable; a pinned Alpine keeps the image small.
 FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+LABEL org.opencontainers.image.source="https://github.com/arumes31/gitduppy"
+# Part of the cache key of the RUN below: CI passes a new value per build, so apk
+# upgrade really runs instead of coming from a stale layer cache.
+ARG BUILD_TIME=unknown
 # safe.directory '*' is baked into the system git config so the appuser can always
 # operate on mirrored repositories regardless of their on-disk owner (e.g. repos
 # created by a different UID, or when running under a read-only root filesystem
@@ -61,8 +66,7 @@ RUN addgroup -g 1000 -S appgroup && adduser -u 1000 -S appuser -G appgroup \
     && mkdir -p /app/storage/repos /app/storage/ssh /app/storage/backups /app/logs \
     && chown -R appuser:appgroup /app/storage /app/logs
 
-COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 EXPOSE 8080
 
