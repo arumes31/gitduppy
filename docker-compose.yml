@@ -1,4 +1,5 @@
-# The top-level `version` key is obsolete under the Compose Spec and is omitted.
+# Development: builds the image from this checkout. To run a published image use
+# docker-compose.ghcr.yml. Variables come from .env (see .env.example).
 
 services:
   gitduppy:
@@ -26,7 +27,7 @@ services:
       - GITMIRRORS_DATABASE_SSLMODE=disable
       - GITMIRRORS_SERVER_PORT=${SERVER_PORT:-8080}
       - GITMIRRORS_SERVER_HOST=${SERVER_HOST:-0.0.0.0}
-      - GITMIRRORS_SERVER_BASE_URL=${SERVER_BASE_URL:-http://localhost:8080}
+      - GITMIRRORS_SERVER_BASE_URL=${SERVER_BASE_URL:-http://localhost:7659}
       # Comma-separated reverse-proxy IPs/CIDRs whose X-Forwarded-For is trusted
       # (rate limiting and audit-log client IPs). Empty trusts no proxy.
       - GITMIRRORS_SERVER_TRUSTED_PROXIES=${TRUSTED_PROXIES:-}
@@ -40,6 +41,8 @@ services:
       - GITMIRRORS_SECURITY_MASTER_KEY=${ENCRYPTION_KEY:?ENCRYPTION_KEY is required (openssl rand -hex 32)}
       - GITMIRRORS_SECURITY_SESSION_SECRET=${SESSION_SECRET:-}
       - GITMIRRORS_SECURITY_CSRF_KEY=${CSRF_KEY:-}
+      # Email is off until this is true. Empty keeps email.enabled from config.yaml.
+      - GITMIRRORS_EMAIL_ENABLED=${EMAIL_ENABLED:-}
       - GITMIRRORS_EMAIL_SMTP_HOST=${SMTP_HOST:-}
       - GITMIRRORS_EMAIL_SMTP_PORT=${SMTP_PORT:-587}
       - GITMIRRORS_EMAIL_SMTP_USER=${SMTP_USERNAME:-}
