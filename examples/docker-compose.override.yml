@@ -34,7 +34,7 @@ services:
 
   # Add external database instead of using the default postgres service
   # db:
-  #   image: postgres:18-alpine
+  #   image: postgres:19-alpine
   #   environment:
   #     - POSTGRES_DB=gitduppy
   #     - POSTGRES_USER=gitduppy

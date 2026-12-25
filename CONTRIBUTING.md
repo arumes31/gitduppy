@@ -11,7 +11,7 @@ Prerequisites: Go (version in [`go.mod`](go.mod)), Docker (for PostgreSQL), and 
 # Start a local PostgreSQL
 docker run --rm -d --name gitduppy-pg -p 5433:5432 \
   -e POSTGRES_DB=gitduppy -e POSTGRES_USER=gitduppy -e POSTGRES_PASSWORD=gitduppy \
-  postgres:18-alpine
+  postgres:19-alpine
 
 # Point the app at it and run
 export GITMIRRORS_DATABASE_HOST=localhost

@@ -106,7 +106,7 @@ services:
     restart: unless-stopped                   # the image has its own health check
 
   postgres:
-    image: pgautoupgrade/pgautoupgrade:18-alpine   # Postgres 18; upgrades older data in place
+    image: pgautoupgrade/pgautoupgrade:19-alpine   # Postgres 19; upgrades older data in place
     environment:
       - POSTGRES_DB=gitduppy
       - POSTGRES_USER=gitduppy
