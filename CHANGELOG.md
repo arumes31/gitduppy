@@ -38,6 +38,8 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   inject commands into another service on the target host.
 - Auth exclusions match exact paths; container base images are pinned by digest
   and the app binary/templates are no longer owned by the runtime user.
+- **Container images** are scanned before publishing and carry a signed build
+  attestation. `edge` is a new tag for the newest build of `main`.
 - Repository pages accept only a valid repository ID and commit hash in the URL.
 - Request bodies are limited to 1 MB.
 - **Webhooks** only receive events from, and trigger syncs of, repositories their
@@ -61,8 +63,12 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Topic sync** no longer fails on tags created by early versions.
 - **Permanent clone errors** (repository not found, authentication) back off for
   24 hours and alert once instead of retrying every interval.
+- **Compose files** pass `EMAIL_ENABLED`, without which SMTP settings in `.env`
+  had no effect, and `docker-compose.prod.yml` passes the bootstrap admin
+  password. `SERVER_BASE_URL` defaults to the published port 7659.
 - **Example files**: OAuth callback URLs in `config.example.yaml` match the real
-  routes, and the example Caddyfile loads in current Caddy 2 releases.
+  routes, the example Caddyfile loads in current Caddy 2 releases, and the Postman
+  collection matches the current API.
 - **Storage paths**: legacy repositories whose `StoragePath` predates the
   base-joined layout are normalized (and relocated on disk) at startup, and the
   companion `.wiki` mirror is moved alongside the main tree.

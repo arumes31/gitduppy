@@ -206,7 +206,7 @@ Settings come from `config.yaml` (see [`config.example.yaml`](config.example.yam
 | `GITMIRRORS_OAUTH_ALLOWED_EMAIL_DOMAINS` | empty | No | Domains allowed to self-register; empty allows any |
 | `GITMIRRORS_OAUTH_AUTO_ACTIVATE` | `false` | No | Activate new OAuth accounts without an admin |
 
-The compose files read shorter names from `.env` (`ENCRYPTION_KEY`, `TRUSTED_PROXIES`, `SMTP_*`, `OAUTH2_*`); see [`.env.example`](.env.example). They do not pass `EMAIL_ENABLED`: set `email.enabled` in `config.yaml`.
+The compose files read shorter names from `.env` (`ENCRYPTION_KEY`, `TRUSTED_PROXIES`, `EMAIL_ENABLED`, `SMTP_*`, `OAUTH2_*`); see [`.env.example`](.env.example). Set `EMAIL_ENABLED=true` to send email; empty keeps `email.enabled` from `config.yaml`.
 
 ## Documentation
 
