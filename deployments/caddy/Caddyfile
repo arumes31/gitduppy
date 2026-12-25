@@ -10,10 +10,8 @@
     # Reverse proxy to gitduppy service
     reverse_proxy gitduppy:8080
     
-    # Health check endpoint (internal only)
-    handle /health {
-        reverse_proxy gitduppy:8080
-    }
+    # Metrics are unauthenticated: scrape gitduppy:8080 on the internal network.
+    respond /metrics 404
     
     # TLS configuration
     tls {
