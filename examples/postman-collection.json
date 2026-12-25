@@ -21,7 +21,7 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{admin_password}}\"\n}"
+                            "raw": "{\n  \"username\": \"{{admin_username}}\",\n  \"password\": \"{{admin_password}}\"\n}"
                         },
                         "url": {
                             "raw": "{{base_url}}/api/v1/auth/login",
@@ -35,7 +35,7 @@
                                 "login"
                             ]
                         },
-                        "description": "Authenticate and receive a JWT token"
+                        "description": "Sign in. Sets the session cookie, which Postman sends with later requests"
                     },
                     "response": []
                 },
@@ -151,7 +151,7 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n  \"source_url\": \"https://github.com/user/repo.git\",\n  \"destination_path\": \"/mirrors/repo\",\n  \"schedule\": \"0 */6 * * *\",\n  \"ssh_key\": \"-----BEGIN RSA PRIVATE KEY-----\\n...\\n-----END RSA PRIVATE KEY-----\",\n  \"webhook_url\": \"https://example.com/webhook\",\n  \"tags\": [\"production\", \"critical\"]\n}"
+                            "raw": "{\n  \"name\": \"repo\",\n  \"url\": \"https://github.com/user/repo.git\",\n  \"branch\": \"main\",\n  \"auth_type\": \"none\",\n  \"clone_interval_minutes\": 360\n}"
                         },
                         "url": {
                             "raw": "{{base_url}}/api/v1/repositories",
@@ -185,7 +185,7 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n  \"schedule\": \"0 */12 * * *\"\n}"
+                            "raw": "{\n  \"clone_interval_minutes\": 720\n}"
                         },
                         "url": {
                             "raw": "{{base_url}}/api/v1/repositories/{{repository_id}}",
@@ -276,25 +276,19 @@
                                 "key": "Authorization",
                                 "value": "Bearer {{auth_token}}",
                                 "type": "text"
-                            },
-                            {
-                                "key": "Content-Type",
-                                "value": "application/json"
                             }
                         ],
-                        "body": {
-                            "mode": "raw",
-                            "raw": "{\n  \"repository_id\": {{repository_id}}\n}"
-                        },
                         "url": {
-                            "raw": "{{base_url}}/api/v1/clone-jobs",
+                            "raw": "{{base_url}}/api/v1/repositories/{{repository_id}}/clone",
                             "host": [
                                 "{{base_url}}"
                             ],
                             "path": [
                                 "api",
                                 "v1",
-                                "clone-jobs"
+                                "repositories",
+                                "{{repository_id}}",
+                                "clone"
                             ]
                         },
                         "description": "Trigger a manual clone job"
@@ -349,7 +343,7 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n  \"email\": \"newuser@example.com\",\n  \"password\": \"securepassword123\",\n  \"role\": \"user\"\n}"
+                            "raw": "{\n  \"username\": \"newuser\",\n  \"email\": \"newuser@example.com\",\n  \"password\": \"securepassword123\",\n  \"role\": \"user\"\n}"
                         },
                         "url": {
                             "raw": "{{base_url}}/api/v1/users",
@@ -421,8 +415,8 @@
             "type": "string"
         },
         {
-            "key": "admin_email",
-            "value": "admin@example.com",
+            "key": "admin_username",
+            "value": "admin",
             "type": "string"
         },
         {
@@ -433,11 +427,12 @@
         {
             "key": "auth_token",
             "value": "",
-            "type": "string"
+            "type": "string",
+            "description": "Optional API key; leave empty to use the session cookie from Login"
         },
         {
             "key": "repository_id",
-            "value": "1",
+            "value": "00000000-0000-0000-0000-000000000000",
             "type": "string"
         }
     ]
