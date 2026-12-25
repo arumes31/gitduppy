@@ -102,8 +102,9 @@ to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   indexes for repository search.
 
 ### Changed
-- **Postgres 18**: the compose files upgrade an existing Postgres 16 data
-  directory in place on first start. Back up `./data/postgres` before updating.
+- **Postgres 19**: the compose files upgrade an existing Postgres 16 or 18 data
+  directory in place on first start. Stop the stack and back up `./data/postgres`
+  before updating; custom `postgresql.conf` settings must be set again.
 - **Session cookies** are now `SameSite=Lax` and `Secure` over HTTPS.
 - **Webhook secrets** are encrypted at rest (AES-256-GCM), transparently
   readable for legacy plaintext values.
