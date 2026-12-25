@@ -2,9 +2,14 @@ package handlers
 
 import (
 	"net/http"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
+
+// commitPageSHA matches a full or abbreviated git object ID.
+var commitPageSHA = regexp.MustCompile(`^[0-9a-fA-F]{4,64}$`)
 
 // WebHandler handles web UI requests.
 type WebHandler struct {
@@ -70,23 +75,35 @@ func (h *WebHandler) RepoList(c *gin.Context) {
 
 // RepoDetail renders the repository browser page.
 func (h *WebHandler) RepoDetail(c *gin.Context) {
+	// app.js builds API paths and markup from this ID, so only a UUID may reach the page.
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.String(http.StatusNotFound, "Not found")
+		return
+	}
 	user, _ := c.Get("user")
 	c.HTML(http.StatusOK, "repo_detail.html", gin.H{
 		"title":   "Browse Repository - GitDuppy",
 		"user":    user,
-		"repoID":  c.Param("id"),
+		"repoID":  id.String(),
 		"version": h.version,
 	})
 }
 
 // RepoCommit renders a single commit detail page.
 func (h *WebHandler) RepoCommit(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	sha := c.Param("sha")
+	if err != nil || !commitPageSHA.MatchString(sha) {
+		c.String(http.StatusNotFound, "Not found")
+		return
+	}
 	user, _ := c.Get("user")
 	c.HTML(http.StatusOK, "repo_commit.html", gin.H{
 		"title":   "Commit - GitDuppy",
 		"user":    user,
-		"repoID":  c.Param("id"),
-		"sha":     c.Param("sha"),
+		"repoID":  id.String(),
+		"sha":     sha,
 		"version": h.version,
 	})
 }
