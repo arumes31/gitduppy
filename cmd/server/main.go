@@ -307,7 +307,7 @@ func main() {
 	// Create HTTP server
 	srv := &http.Server{
 		Addr:         fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port),
-		Handler:      router,
+		Handler:      withoutForwardedPrefix(router),
 		ReadTimeout:  cfg.Server.ReadTimeout,
 		WriteTimeout: cfg.Server.WriteTimeout,
 		IdleTimeout:  cfg.Server.IdleTimeout,
@@ -802,4 +802,16 @@ func loadTemplates() CustomHTMLRenderer {
 	r["search.html"] = template.Must(template.ParseFiles("internal/web/templates/base.html", "internal/web/templates/search.html"))
 	r["jobs.html"] = template.Must(template.ParseFiles("internal/web/templates/base.html", "internal/web/templates/jobs.html"))
 	return r
+}
+
+// withoutForwardedPrefix rejects an unsupported proxy header before Gin can
+// consult it during route lookup and trailing-slash redirects.
+func withoutForwardedPrefix(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if _, present := req.Header["X-Forwarded-Prefix"]; present {
+			req = req.Clone(req.Context())
+			req.Header.Del("X-Forwarded-Prefix")
+		}
+		next.ServeHTTP(w, req)
+	})
 }
