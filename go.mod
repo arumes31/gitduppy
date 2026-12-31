@@ -4,8 +4,8 @@ go 1.27.5
 
 require (
 	github.com/coreos/go-oidc/v3 v3.22.0
-	github.com/gin-contrib/gzip v1.2.11
-	github.com/gin-gonic/gin v1.12.0
+	github.com/gin-contrib/gzip v1.2.12
+	github.com/gin-gonic/gin v1.13.0
 	github.com/go-git/go-git/v5 v5.19.5
 	github.com/go-playground/validator/v10 v10.30.6
 	github.com/google/uuid v1.6.0
